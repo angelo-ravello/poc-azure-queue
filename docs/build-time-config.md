@@ -73,7 +73,7 @@ Without that runtime variable, the same jar logs no `TRACE` lines: `min-level` o
 
 ### Does a lower `min-level` cost performance?
 
-`min-level` is part of the jar: setting the runtime `level` back to `INFO` does not undo it, only a rebuild does. With `min-level=DEBUG`, `TRACE` calls in that category are discarded by Quarkus at the cheapest point. With `min-level=TRACE` and runtime `level=INFO`, each `TRACE` call does a normal level check first and logs nothing: a cost far below the REST call and queue operations of each message, but not zero.
+`min-level` is part of the jar: setting the runtime `level` back to `INFO` does not undo it, only a rebuild does. In a **JVM build** (this project), `min-level` only caps the runtime level: every log call does the same runtime level check either way, so `min-level=TRACE` with runtime `level=INFO` costs the same as the default. The build-time optimization exists only for **native builds** (GraalVM): there Quarkus generates code that turns `isTraceEnabled()` and similar checks below `min-level` into the constant `false`, so the compiler removes those log calls from the binary. That step (`LoggingResourceProcessor.setUpMinLevelLogging`) runs only when the build is native, which is why `min-level` must be known at build time.
 
 The rule that matters for load tests: **test the same artifact you deploy**. If production is built with the default `min-level`, run the load tests on a jar built the same way.
 
