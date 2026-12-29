@@ -41,6 +41,8 @@ nb-configuration.xml
 
 # Plugin directory
 /.quarkus/cli/plugins/
+# Build-time config dump (docs/build-time-config.md)
+/.quarkus/quarkus-*-config-dump
 # TLS Certificates
 .certs/
 
