@@ -22,7 +22,7 @@ No Maven wrapper is committed; use the system `mvn`.
 ```shell
 npm install --prefix "%USERPROFILE%\.azurite" azurite@3.38.0                                             # Azurite into the user folder, outside the repo (Git Bash: ~/.azurite)
 "%USERPROFILE%\.azurite\node_modules\.bin\azurite-queue" --location "%USERPROFILE%\.azurite\data" --queuePort 10001 --skipApiVersionCheck   # start it (cmd); delete the folder to reset
-scripts\setup-azurite.cmd                # cmd: clean reinstall (stops it, keeps logs in bk, wipes data), start, create queue01/queue02 (args override), print QUEUENN_* vars
+scripts\setup-azurite.cmd                # cmd: clean reinstall in %USERPROFILE%\.azurite (errors if Azurite runs; keeps logs in bk), create queues, print QUEUENN_* vars
 docker compose up -d                      # alternative: Azurite on :10001 with queue01/queue02 created
 mvn quarkus:dev -Dquarkus.profile=local   # Azurite + WireMock stubs (src/test/resources/wiremock) on :8089
 ENABLE_MAVEN_LOCAL_PROFILE=true mvn quarkus:dev   # Maven `local` profile: quarkus.profile=local,mock-queue, no Azurite (cmd: set ENABLE_MAVEN_LOCAL_PROFILE=true&& mvn quarkus:dev)
