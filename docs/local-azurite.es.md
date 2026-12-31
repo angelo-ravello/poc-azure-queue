@@ -95,14 +95,17 @@ Azurite se instala una sola vez por computadora, fuera del repositorio, en `.azu
 
 ### Atajo: script de configuración (cmd)
 
-`scripts\setup-azurite.cmd` instala Azurite en una carpeta `azurite` **junto al propio script**, sin importar desde dónde lo llames. Crea las colas, detiene el servidor que inició para eso, escribe `azurite\start-azurite.cmd` para iniciarlo de ahí en adelante e imprime las variables para Quarkus. Copia el script a la carpeta donde quieres Azurite, fuera del repositorio, y ejecútalo ahí; luego inicia el servidor:
+`scripts\setup-azurite.cmd` instala Azurite en una carpeta `azurite` **junto al propio script**, crea las colas e imprime las variables para Quarkus. Para usarlo:
 
-```bat
-if not exist "%USERPROFILE%\tools\azurite-setup" mkdir "%USERPROFILE%\tools\azurite-setup"
-copy C:\repos\poc-azure-queue\scripts\setup-azurite.cmd "%USERPROFILE%\tools\azurite-setup\"
-"%USERPROFILE%\tools\azurite-setup\setup-azurite.cmd"
-"%USERPROFILE%\tools\azurite-setup\azurite\start-azurite.cmd"
-```
+1. Crea la carpeta donde se instalará Azurite, fuera del repositorio, y copia ahí `setup-azurite.cmd` (o crea el archivo ahí con el mismo contenido).
+2. Ejecútalo desde una consola cmd, para que su salida quede en pantalla (con doble clic la ventana se cierra al terminar, junto con las variables que imprime):
+
+   ```bat
+   cd /d "%USERPROFILE%\tools\azurite-setup"
+   setup-azurite.cmd
+   ```
+
+3. El script crea `azurite\start-azurite.cmd` en esa carpeta. Haz doble clic en él para iniciar Azurite; al cerrar su ventana, o presionar `Ctrl+C` en ella, Azurite se detiene.
 
 **Cada ejecución es una instalación limpia: borra las colas y los mensajes de la ejecución anterior.** Qué hace:
 
