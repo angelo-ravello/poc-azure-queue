@@ -93,6 +93,31 @@ Azurite se instala una sola vez por computadora, fuera del repositorio, en `.azu
 └── package-lock.json
 ```
 
+### Atajo: script de configuración (cmd)
+
+`scripts\setup-azurite.cmd` ejecuta los pasos 1 a 3 de una vez e imprime las variables para Quarkus. Desde la raíz del repositorio, en cmd:
+
+```bat
+scripts\setup-azurite.cmd
+```
+
+Qué hace:
+
+1. Busca Node.js y la Azure CLI. Usa `NODE_DIR` y `AZ_CLI_DIR` cuando están definidas (las carpetas que contienen `node.exe` y `az.cmd`); si no, busca solo en el PATH **de usuario**, no en el del sistema. Si no encuentra una herramienta, termina con un error.
+2. Instala Azurite 3.38.0 en `%USERPROFILE%\.azurite`, salvo que ya esté instalado.
+3. Inicia el servicio de colas en una ventana nueva, salvo que algo ya escuche en el puerto 10001. Cierra esa ventana, o presiona `Ctrl+C` en ella, para detener Azurite.
+4. Crea las colas, `queue01` y `queue02` por defecto. Una cola que ya existe queda como está.
+5. Imprime los comandos `set` de `QUEUE01_NAME`, `QUEUE01_CONNECTION_STRING` y los demás, listos para pegar en la terminal donde inicias la aplicación, además de `AZURE_STORAGE_CONNECTION_STRING` para la Azure CLI.
+
+Pasa otros nombres de colas como argumentos, y las carpetas de las herramientas como variables cuando no están en el PATH de usuario (sin espacio antes de `&&`):
+
+```bat
+scripts\setup-azurite.cmd queue01 queue02 queue03
+set "AZ_CLI_DIR=C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin"&& scripts\setup-azurite.cmd
+```
+
+El MSI de la Azure CLI se instala en `Program Files` y se agrega al PATH **del sistema**, así que el script no la encuentra ahí: define `AZ_CLI_DIR` o usa el ZIP de la Azure CLI en una carpeta de usuario. `AZURITE_HOME` y `QUEUE_PORT` se pueden definir de la misma forma.
+
 ### 1. Instalar Azurite en tu carpeta de usuario
 
 Desde cualquier carpeta:
