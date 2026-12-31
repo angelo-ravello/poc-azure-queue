@@ -46,7 +46,7 @@ nb-configuration.xml
 # TLS Certificates
 .certs/
 
-# Azurite local data (docs/local-azurite.md)
+# Azurite: older in-repo installs and files it writes to the current folder without --location (docs/local-azurite.md)
 .azurite/
 __azurite_db_*.json
 __queuestorage__/
