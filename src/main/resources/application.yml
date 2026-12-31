@@ -83,17 +83,18 @@ app:
         queue01:
           name: ${QUEUE01_NAME}
           connection-string: ${QUEUE01_CONNECTION_STRING:${app.key-vault.secrets.queue01-connection-string}}
+          consumer:
+            concurrency: ${WORKER_CONCURRENCY:16}
+            batch-size: ${WORKER_BATCH_SIZE:16}
+            # Must exceed connect-timeout + read-timeout + publish time
+            visibility-timeout: ${WORKER_VISIBILITY_TIMEOUT:60s}
+            empty-queue-backoff: ${WORKER_EMPTY_QUEUE_BACKOFF:2s}
+            shutdown-grace-period: ${WORKER_SHUTDOWN_GRACE_PERIOD:20s}
+            # Liveness fails after this long without a completed poll; keep it above the worst-case processing time
+            poller-stall-timeout: ${WORKER_POLLER_STALL_TIMEOUT:5m}
         queue02:
           name: ${QUEUE02_NAME}
           connection-string: ${QUEUE02_CONNECTION_STRING:${app.key-vault.secrets.queue02-connection-string}}
 
   worker:
-    concurrency: ${WORKER_CONCURRENCY:16}
-    batch-size: ${WORKER_BATCH_SIZE:16}
-    # Must exceed connect-timeout + read-timeout + publish time
-    visibility-timeout: ${WORKER_VISIBILITY_TIMEOUT:60s}
-    empty-queue-backoff: ${WORKER_EMPTY_QUEUE_BACKOFF:2s}
     max-delivery-attempts: ${WORKER_MAX_DELIVERY_ATTEMPTS:5}
-    shutdown-grace-period: ${WORKER_SHUTDOWN_GRACE_PERIOD:20s}
-    # Liveness fails after this long without a completed poll; keep it above the worst-case processing time
-    poller-stall-timeout: ${WORKER_POLLER_STALL_TIMEOUT:5m}

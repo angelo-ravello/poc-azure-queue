@@ -1,4 +1,4 @@
-package pe.aravello.infrastructure.messaging.azure;
+package pe.aravello.infrastructure.messaging.azure.consumer;
 
 import java.time.Duration;
 

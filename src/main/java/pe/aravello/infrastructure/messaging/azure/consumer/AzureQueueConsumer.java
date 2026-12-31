@@ -1,19 +1,13 @@
-package pe.aravello.infrastructure.messaging.azure;
+package pe.aravello.infrastructure.messaging.azure.consumer;
 
 import com.azure.storage.queue.models.QueueMessageItem;
 import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.runtime.StartupEvent;
-import io.quarkus.arc.profile.UnlessBuildProfile;
-import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.jbosslog.JBossLog;
-import pe.aravello.application.port.in.ProcessMessageUseCase;
 import pe.aravello.domain.model.MessageContext;
-import pe.aravello.infrastructure.config.WorkerConfig;
 import pe.aravello.infrastructure.logging.MessageLogContext;
-import pe.aravello.infrastructure.messaging.azure.queue01.Queue01Client;
-import pe.aravello.infrastructure.messaging.mock.MockQueueProfile;
+import pe.aravello.infrastructure.messaging.azure.AzureQueueClient;
 
 import java.time.Duration;
 import java.util.List;
@@ -24,28 +18,30 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Daemon that polls the inbound queue and hands each message to the use case.
+ * Base daemon that polls one Azure Storage Queue and hands each message to {@link #process}.
  *
- * <p>Delivery is at-least-once: a message is deleted only after the use case succeeds. On failure it
- * becomes visible again after the visibility timeout and is retried, possibly by another instance.
+ * <p>Delivery is at-least-once: a message is deleted only after {@code process} returns. If it throws,
+ * the message becomes visible again after the visibility timeout and is retried, possibly by another
+ * instance. This class never retries and never deletes poison messages: that policy belongs to the use
+ * case behind {@code process}.
  *
  * <p>Each message is processed end to end on a single worker thread, so the logging MDC set at the
  * start stays bound for the whole flow. Workers are a fixed pool of platform threads sized to
- * {@code app.worker.concurrency}: on Java 21 a virtual thread blocking inside {@code synchronized} pins
+ * {@code concurrency}: on Java 21 a virtual thread blocking inside {@code synchronized} pins
  * its carrier, and with 2 CPUs two pinned threads would stall the whole pod. A semaphore caps in-flight messages, and the poller only
  * fetches as many messages as there are free permits, so no message waits hidden in memory.
+ *
+ * <p>Subclasses must be {@code @Singleton} (this class has no no-args constructor, so it cannot be
+ * proxied) and must carry {@code @UnlessBuildProfile(MockQueueProfile.NAME)}. The start and stop
+ * observers below are inherited by the subclass bean.
  */
 @JBossLog
-@ApplicationScoped
-@UnlessBuildProfile(MockQueueProfile.NAME)
-@RequiredArgsConstructor
-public class AzureQueueConsumer {
+public abstract class AzureQueueConsumer {
 
     private static final int AZURE_MAX_BATCH = 32;
 
-    private final Queue01Client queueClient;
-    private final ProcessMessageUseCase processMessageUseCase;
-    private final WorkerConfig config;
+    private final AzureQueueClient queueClient;
+    private final AzureConsumerProperties config;
     private final AtomicBoolean running = new AtomicBoolean(false);
 
     private Semaphore permits;
@@ -55,13 +51,35 @@ public class AzureQueueConsumer {
     private volatile long lastPollNanos;
     private volatile boolean lastReceiveSucceeded;
 
+    protected AzureQueueConsumer(AzureQueueClient queueClient, AzureConsumerProperties config) {
+        this.queueClient = queueClient;
+        this.config = config;
+    }
+
+    /**
+     * Handles one message. Returning normally means it is done (processed or diverted) and the message
+     * is deleted; throwing leaves it in the queue for redelivery. Runs on a worker thread with the
+     * logging MDC bound.
+     */
+    protected abstract void process(MessageContext context);
+
+    /** Name of the queue this consumer reads. */
+    public String queueName() {
+        return queueClient.name();
+    }
+
+    /** How long the poller may go without finishing a poll before liveness fails. */
+    public Duration pollerStallTimeout() {
+        return config.pollerStallTimeout();
+    }
+
     void onStart(@Observes StartupEvent event) {
         permits = new Semaphore(config.concurrency());
         // The semaphore keeps tasks at or below the pool size, so the pool's queue never holds messages.
-        workers = Executors.newFixedThreadPool(config.concurrency(), Thread.ofPlatform().name("queue01-worker-", 0).factory());
+        workers = Executors.newFixedThreadPool(config.concurrency(), Thread.ofPlatform().name(queueClient.name() + "-worker-", 0).factory());
         lastPollNanos = System.nanoTime();
         running.set(true);
-        poller = Thread.ofPlatform().name("queue01-poller").start(this::pollLoop);
+        poller = Thread.ofPlatform().name(queueClient.name() + "-poller").start(this::pollLoop);
         log.infof("Consuming queue %s (concurrency=%d, batchSize=%d, visibilityTimeout=%s)",
                 queueClient.name(), config.concurrency(), config.batchSize(), config.visibilityTimeout());
     }
@@ -70,7 +88,7 @@ public class AzureQueueConsumer {
         if (!running.compareAndSet(true, false)) {
             return;
         }
-        log.info("Stopping consumer, waiting for in-flight messages");
+        log.infof("Stopping consumer of queue %s, waiting for in-flight messages", queueClient.name());
         long deadline = System.nanoTime() + config.shutdownGracePeriod().toNanos();
         poller.interrupt();
         try {
@@ -114,7 +132,7 @@ public class AzureQueueConsumer {
                 }
             }
         }
-        log.info("Poller stopped");
+        log.infof("Poller stopped (queue %s)", queueClient.name());
     }
 
     /**
@@ -154,7 +172,7 @@ public class AzureQueueConsumer {
             MessageContext context = toContext(message);
             // The MDC must wrap the catch below: try-with-resources closes before its own catch runs.
             try (var ignored = MessageLogContext.open(context)) {
-                process(message, context);
+                deliver(message, context);
             }
         } catch (RuntimeException e) {
             log.errorf(e, "Cannot read message %s; it will be redelivered", message.getMessageId());
@@ -163,10 +181,10 @@ public class AzureQueueConsumer {
         }
     }
 
-    private void process(QueueMessageItem message, MessageContext context) {
+    private void deliver(QueueMessageItem message, MessageContext context) {
         try {
-            // Returning normally means processed or diverted to queue02: either way it is done.
-            processMessageUseCase.process(context);
+            // Returning normally means the message is done (for example processed or diverted to queue02).
+            process(context);
             delete(message);
         } catch (RuntimeException e) {
             log.errorf(e, "Processing failed on attempt %d; message will be redelivered", context.attempt());

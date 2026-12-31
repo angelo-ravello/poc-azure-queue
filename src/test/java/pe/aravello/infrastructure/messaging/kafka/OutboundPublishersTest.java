@@ -7,8 +7,8 @@ import pe.aravello.domain.exception.MessageProcessingException;
 import pe.aravello.domain.model.MessageContext;
 import pe.aravello.domain.model.ProcessedRecordEvent;
 import pe.aravello.infrastructure.messaging.OutboundPayloadSerializer;
-import pe.aravello.infrastructure.messaging.azure.AzureQueueFailedMessagePublisher;
 import pe.aravello.infrastructure.messaging.azure.queue02.Queue02Client;
+import pe.aravello.infrastructure.messaging.azure.queue02.Queue02FailedMessagePublisher;
 import pe.aravello.infrastructure.messaging.mock.MockQueueFailedMessagePublisher;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -56,7 +56,7 @@ class OutboundPublishersTest {
         Queue02Client queue = mock(Queue02Client.class);
         when(queue.send(ROW)).thenReturn("q-1");
 
-        new AzureQueueFailedMessagePublisher(queue).publish(CONTEXT);
+        new Queue02FailedMessagePublisher(queue).publish(CONTEXT);
 
         verify(queue).send(ROW);
     }
@@ -67,7 +67,7 @@ class OutboundPublishersTest {
         when(queue.send(any())).thenThrow(new RuntimeException("azure down"));
         when(queue.name()).thenReturn("queue02");
 
-        assertThrows(MessageProcessingException.class, () -> new AzureQueueFailedMessagePublisher(queue).publish(CONTEXT));
+        assertThrows(MessageProcessingException.class, () -> new Queue02FailedMessagePublisher(queue).publish(CONTEXT));
     }
 
     @Test

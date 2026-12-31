@@ -1,4 +1,4 @@
-package pe.aravello.infrastructure.messaging.azure;
+package pe.aravello.infrastructure.messaging.azure.consumer;
 
 import com.azure.core.util.BinaryData;
 import com.azure.storage.queue.models.QueueMessageItem;
@@ -12,9 +12,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pe.aravello.application.port.in.ProcessMessageUseCase;
 import pe.aravello.domain.model.MessageContext;
-import pe.aravello.infrastructure.config.WorkerConfig;
 import pe.aravello.infrastructure.logging.MessageLogContext;
-import pe.aravello.infrastructure.messaging.azure.queue01.Queue01Client;
+import pe.aravello.infrastructure.messaging.azure.AzureQueueClient;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -54,13 +53,13 @@ class AzureQueueConsumerTest {
     private static final OffsetDateTime ENQUEUED_AT = OffsetDateTime.of(2026, 1, 1, 10, 0, 0, 0, ZoneOffset.UTC);
 
     @Mock
-    private Queue01Client queueClient;
+    private AzureQueueClient queueClient;
 
     @Mock
     private ProcessMessageUseCase useCase;
 
     @Mock
-    private WorkerConfig config;
+    private AzureConsumerProperties config;
 
     private AzureQueueConsumer consumer;
 
@@ -69,7 +68,7 @@ class AzureQueueConsumerTest {
         lenient().when(queueClient.name()).thenReturn("queue01");
         lenient().when(config.visibilityTimeout()).thenReturn(VISIBILITY_TIMEOUT);
         configure(4, 16, Duration.ofMillis(10), Duration.ofSeconds(5));
-        consumer = new AzureQueueConsumer(queueClient, useCase, config);
+        consumer = new TestConsumer(queueClient, config, useCase);
     }
 
     @AfterEach
@@ -327,6 +326,28 @@ class AzureQueueConsumerTest {
     }
 
     @Test
+    void exposesQueueNameAndItsOwnStallTimeout() {
+        lenient().when(config.pollerStallTimeout()).thenReturn(Duration.ofMinutes(7));
+
+        assertEquals("queue01", consumer.queueName());
+        assertEquals(Duration.ofMinutes(7), consumer.pollerStallTimeout());
+    }
+
+    @Test
+    void threadsAreNamedAfterTheQueue() {
+        AtomicReference<String> poller = new AtomicReference<>();
+        when(queueClient.receive(anyInt(), eq(VISIBILITY_TIMEOUT))).thenAnswer(invocation -> {
+            poller.set(Thread.currentThread().getName());
+            return List.of();
+        });
+
+        consumer.onStart(null);
+
+        verify(queueClient, timeout(WAIT_MS).atLeastOnce()).receive(anyInt(), eq(VISIBILITY_TIMEOUT));
+        assertEquals("queue01-poller", poller.get());
+    }
+
+    @Test
     void statusBeforeStartIsNotRunning() {
         PollerStatus status = consumer.status();
 
@@ -382,6 +403,22 @@ class AzureQueueConsumerTest {
 
         assertFalse(consumer.status().running());
         assertFalse(consumer.status().pollerAlive());
+    }
+
+    /** Minimal subclass: the base is what is under test, {@code process} just calls the use case. */
+    private static final class TestConsumer extends AzureQueueConsumer {
+
+        private final ProcessMessageUseCase useCase;
+
+        TestConsumer(AzureQueueClient queueClient, AzureConsumerProperties config, ProcessMessageUseCase useCase) {
+            super(queueClient, config);
+            this.useCase = useCase;
+        }
+
+        @Override
+        protected void process(MessageContext context) {
+            useCase.process(context);
+        }
     }
 
     private void awaitStatus(java.util.function.Predicate<PollerStatus> condition) {
