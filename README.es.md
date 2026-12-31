@@ -39,11 +39,11 @@ Ninguno necesita permisos de administrador: Node.js y Azure CLI tienen paquetes 
 
 Guía completa, opciones y solución de problemas: [docs/local-azurite.es.md](docs/local-azurite.es.md). Los comandos de abajo son para cmd; la guía también muestra las versiones para Git Bash y PowerShell.
 
-**1. Instala e inicia Azurite** en la carpeta `.azurite` del proyecto (ignorada por git; bórrala para empezar de cero):
+**1. Instala e inicia Azurite** en `.azurite` dentro de tu carpeta de usuario, fuera del repositorio (bórrala para empezar de cero):
 
 ```bat
-npm install --prefix .azurite azurite@3.38.0
-.azurite\node_modules\.bin\azurite-queue --location .azurite\data --queuePort 10001 --skipApiVersionCheck
+npm install --prefix "%USERPROFILE%\.azurite" azurite@3.38.0
+"%USERPROFILE%\.azurite\node_modules\.bin\azurite-queue" --location "%USERPROFILE%\.azurite\data" --queuePort 10001 --skipApiVersionCheck
 ```
 
 **2. Crea las colas** desde una segunda terminal:

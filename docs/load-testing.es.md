@@ -8,7 +8,7 @@ Esta guía llena `queue01` con miles de mensajes de una sola vez y observa cómo
 
 ## 1. Qué necesitas
 
-Todo lo de [local-azurite.es.md](local-azurite.es.md): Node.js y Azurite en la carpeta `.azurite`, la Azure CLI, Maven y un JDK. La carga se envía con `curl`, que viene incluido en Windows 10 y posteriores y en Git Bash. Nada requiere permisos de administrador.
+Todo lo de [local-azurite.es.md](local-azurite.es.md): Node.js y Azurite en `.azurite` dentro de tu carpeta de usuario, la Azure CLI, Maven y un JDK. La carga se envía con `curl`, que viene incluido en Windows 10 y posteriores y en Git Bash. Nada requiere permisos de administrador.
 
 ## 2. El perfil `load`
 
@@ -28,11 +28,11 @@ Los comandos se muestran para cmd y Git Bash. Ambos se validaron en Windows.
 ### 3.1 Inicia Azurite en memoria
 
 ```bat
-.azurite\node_modules\.bin\azurite-queue --inMemoryPersistence --queuePort 10001 --skipApiVersionCheck
+"%USERPROFILE%\.azurite\node_modules\.bin\azurite-queue" --inMemoryPersistence --queuePort 10001 --skipApiVersionCheck
 ```
 
 ```bash
-.azurite/node_modules/.bin/azurite-queue --inMemoryPersistence --queuePort 10001 --skipApiVersionCheck
+~/.azurite/node_modules/.bin/azurite-queue --inMemoryPersistence --queuePort 10001 --skipApiVersionCheck
 ```
 
 Usa `--inMemoryPersistence` para las pruebas de carga. Con persistencia en disco, Azurite se cayó (segmentation fault) durante una corrida de unos pocos miles de mensajes. Para reiniciar, detén Azurite y vuelve a iniciarlo: en memoria, todo desaparece. No uses `az storage message clear` sobre una cola grande: con 16,000 mensajes bloqueó Azurite por más de 5 minutos.

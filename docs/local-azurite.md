@@ -4,7 +4,7 @@
 
 [Azurite](https://github.com/Azure/Azurite) is Microsoft's official emulator for Azure Storage. This project only needs its **queue** service, which listens on port **10001**.
 
-There is no in-process Java emulator for Azure Storage Queue. Azurite runs as a separate process, installed with Node.js in a local folder of the project (option 1) or from Docker (option 2). Both expose the same endpoint, so the application configuration is identical.
+There is no in-process Java emulator for Azure Storage Queue. Azurite runs as a separate process, installed with Node.js in your user folder (option 1) or from Docker (option 2). Both expose the same endpoint, so the application configuration is identical.
 
 All commands in this guide were validated in **cmd** and **Git Bash** on Windows. Where the syntax differs, both versions are shown.
 
@@ -81,47 +81,60 @@ export AZURE_STORAGE_CONNECTION_STRING='DefaultEndpointsProtocol=http;AccountNam
 $env:AZURE_STORAGE_CONNECTION_STRING = 'DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1;'
 ```
 
-## Option 1: Node.js, installed in a local folder (recommended)
+## Option 1: Node.js, installed in your user folder (recommended)
 
-Azurite is installed inside the project, in the `.azurite` folder (ignored by git), together with its data. Nothing is installed globally. **If anything goes wrong, stop Azurite, delete the folder and start again from step 1.**
+Azurite is installed once per computer, outside the repository, in `.azurite` under your user folder (`%USERPROFILE%\.azurite` in cmd, `~/.azurite` in Git Bash, `$env:USERPROFILE\.azurite` in PowerShell: the same folder). Its data lives there too. Nothing is installed globally, nothing needs admin rights, and the repository stays free of `node_modules`; every project on the computer can reuse the same installation. **If anything goes wrong, stop Azurite, delete the folder and start again from step 1.**
 
 ```
-.azurite/
+%USERPROFILE%\.azurite\
 ├── node_modules/     Azurite and its dependencies
 ├── data/             Queues and messages
 ├── package.json      Created by npm
 └── package-lock.json
 ```
 
-### 1. Install Azurite into `.azurite`
+### 1. Install Azurite into your user folder
 
-From the repository root:
-
-```shell
-npm install --prefix .azurite azurite@3.38.0
-```
-
-It takes about a minute. The same command works in cmd, PowerShell and Git Bash.
-
-### 2. Start Azurite
+From any folder:
 
 ```bat
 :: cmd
-.azurite\node_modules\.bin\azurite-queue --location .azurite\data --queuePort 10001 --skipApiVersionCheck
+npm install --prefix "%USERPROFILE%\.azurite" azurite@3.38.0
 ```
 
 ```shell
 # Git Bash
-./.azurite/node_modules/.bin/azurite-queue --location .azurite/data --queuePort 10001 --skipApiVersionCheck
+npm install --prefix ~/.azurite azurite@3.38.0
+```
+
+```powershell
+# PowerShell
+npm install --prefix "$env:USERPROFILE\.azurite" azurite@3.38.0
+```
+
+It takes about a minute.
+
+### 2. Start Azurite
+
+From any folder:
+
+```bat
+:: cmd
+"%USERPROFILE%\.azurite\node_modules\.bin\azurite-queue" --location "%USERPROFILE%\.azurite\data" --queuePort 10001 --skipApiVersionCheck
+```
+
+```shell
+# Git Bash
+~/.azurite/node_modules/.bin/azurite-queue --location ~/.azurite/data --queuePort 10001 --skipApiVersionCheck
 ```
 
 ```powershell
 # PowerShell: call the .cmd launcher; the .ps1 one may be blocked by the execution policy
-.\.azurite\node_modules\.bin\azurite-queue.cmd --location .azurite\data --queuePort 10001 --skipApiVersionCheck
+& "$env:USERPROFILE\.azurite\node_modules\.bin\azurite-queue.cmd" --location "$env:USERPROFILE\.azurite\data" --queuePort 10001 --skipApiVersionCheck
 ```
 
 - `azurite-queue` starts only the queue service.
-- `--location .azurite\data` keeps the data inside the same folder.
+- `--location` keeps the data next to the installation. Without it, Azurite writes its files (`__queuestorage__`, `__azurite_db_*.json`) into the current folder.
 - `--skipApiVersionCheck` prevents `The API version ... is not supported by Azurite` errors when the Azure SDK is newer than the emulator.
 
 Leave the terminal open. Azurite is ready when it prints `Azurite Queue service successfully listens on http://127.0.0.1:10001`. Stop it with `Ctrl+C`.
@@ -135,19 +148,21 @@ az storage queue create -n queue01 --only-show-errors
 az storage queue create -n queue02 --only-show-errors
 ```
 
-Both commands must print `"created": true`. The queues persist in `.azurite\data` across restarts.
+Both commands must print `"created": true`. The queues persist in the `data` folder across restarts.
 
 ### Start again from scratch
 
-Stop Azurite (`Ctrl+C`) first; Windows does not let you delete files it is using. Then, from the repository root:
+Stop Azurite (`Ctrl+C`) first; Windows does not let you delete files it is using. Then, from any folder:
 
 | Shell | Delete everything (Azurite and data) | Delete only queues and messages |
 |---|---|---|
-| cmd | `rmdir /s /q .azurite` | `rmdir /s /q .azurite\data` |
-| Git Bash | `rm -rf .azurite` | `rm -rf .azurite/data` |
-| PowerShell | `Remove-Item -Recurse -Force .azurite` | `Remove-Item -Recurse -Force .azurite\data` |
+| cmd | `rmdir /s /q "%USERPROFILE%\.azurite"` | `rmdir /s /q "%USERPROFILE%\.azurite\data"` |
+| Git Bash | `rm -rf ~/.azurite` | `rm -rf ~/.azurite/data` |
+| PowerShell | `Remove-Item -Recurse -Force "$env:USERPROFILE\.azurite"` | `Remove-Item -Recurse -Force "$env:USERPROFILE\.azurite\data"` |
 
 After deleting everything, repeat steps 1 to 3. After deleting only the data, repeat steps 2 and 3.
+
+An older version of this guide installed Azurite inside the repository, in `.azurite`. That folder is still git-ignored; once Azurite runs from your user folder, stop it and delete the old one from the repository root (`rmdir /s /q .azurite` in cmd, `rm -rf .azurite` in Git Bash).
 
 ## Option 2: Docker Compose
 

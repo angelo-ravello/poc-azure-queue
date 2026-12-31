@@ -4,7 +4,7 @@
 
 [Azurite](https://github.com/Azure/Azurite) es el emulador oficial de Microsoft para Azure Storage. Este proyecto solo necesita su servicio de **colas**, que escucha en el puerto **10001**.
 
-No existe un emulador de Azure Storage Queue en Java que corra dentro del mismo proceso. Azurite se ejecuta como un proceso aparte, instalado con Node.js en una carpeta local del proyecto (opción 1) o desde Docker (opción 2). Ambas exponen el mismo endpoint, así que la configuración de la aplicación es idéntica.
+No existe un emulador de Azure Storage Queue en Java que corra dentro del mismo proceso. Azurite se ejecuta como un proceso aparte, instalado con Node.js en tu carpeta de usuario (opción 1) o desde Docker (opción 2). Ambas exponen el mismo endpoint, así que la configuración de la aplicación es idéntica.
 
 Todos los comandos de esta guía se validaron en **cmd** y **Git Bash** en Windows. Donde la sintaxis difiere, se muestran ambas versiones.
 
@@ -81,47 +81,60 @@ export AZURE_STORAGE_CONNECTION_STRING='DefaultEndpointsProtocol=http;AccountNam
 $env:AZURE_STORAGE_CONNECTION_STRING = 'DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1;'
 ```
 
-## Opción 1: Node.js, instalado en una carpeta local (recomendado)
+## Opción 1: Node.js, instalado en tu carpeta de usuario (recomendado)
 
-Azurite se instala dentro del proyecto, en la carpeta `.azurite` (ignorada por git), junto con sus datos. No se instala nada de forma global. **Si algo sale mal, detén Azurite, borra la carpeta y empieza de nuevo desde el paso 1.**
+Azurite se instala una sola vez por computadora, fuera del repositorio, en `.azurite` dentro de tu carpeta de usuario (`%USERPROFILE%\.azurite` en cmd, `~/.azurite` en Git Bash, `$env:USERPROFILE\.azurite` en PowerShell: es la misma carpeta). Sus datos también quedan ahí. No se instala nada de forma global, no se necesitan permisos de administrador y el repositorio queda libre de `node_modules`; todos los proyectos de la computadora pueden reutilizar la misma instalación. **Si algo sale mal, detén Azurite, borra la carpeta y empieza de nuevo desde el paso 1.**
 
 ```
-.azurite/
+%USERPROFILE%\.azurite\
 ├── node_modules/     Azurite y sus dependencias
 ├── data/             Colas y mensajes
 ├── package.json      Creado por npm
 └── package-lock.json
 ```
 
-### 1. Instalar Azurite en `.azurite`
+### 1. Instalar Azurite en tu carpeta de usuario
 
-Desde la raíz del repositorio:
-
-```shell
-npm install --prefix .azurite azurite@3.38.0
-```
-
-Toma aproximadamente un minuto. El mismo comando funciona en cmd, PowerShell y Git Bash.
-
-### 2. Iniciar Azurite
+Desde cualquier carpeta:
 
 ```bat
 :: cmd
-.azurite\node_modules\.bin\azurite-queue --location .azurite\data --queuePort 10001 --skipApiVersionCheck
+npm install --prefix "%USERPROFILE%\.azurite" azurite@3.38.0
 ```
 
 ```shell
 # Git Bash
-./.azurite/node_modules/.bin/azurite-queue --location .azurite/data --queuePort 10001 --skipApiVersionCheck
+npm install --prefix ~/.azurite azurite@3.38.0
+```
+
+```powershell
+# PowerShell
+npm install --prefix "$env:USERPROFILE\.azurite" azurite@3.38.0
+```
+
+Toma aproximadamente un minuto.
+
+### 2. Iniciar Azurite
+
+Desde cualquier carpeta:
+
+```bat
+:: cmd
+"%USERPROFILE%\.azurite\node_modules\.bin\azurite-queue" --location "%USERPROFILE%\.azurite\data" --queuePort 10001 --skipApiVersionCheck
+```
+
+```shell
+# Git Bash
+~/.azurite/node_modules/.bin/azurite-queue --location ~/.azurite/data --queuePort 10001 --skipApiVersionCheck
 ```
 
 ```powershell
 # PowerShell: llama al launcher .cmd; el .ps1 puede estar bloqueado por la política de ejecución
-.\.azurite\node_modules\.bin\azurite-queue.cmd --location .azurite\data --queuePort 10001 --skipApiVersionCheck
+& "$env:USERPROFILE\.azurite\node_modules\.bin\azurite-queue.cmd" --location "$env:USERPROFILE\.azurite\data" --queuePort 10001 --skipApiVersionCheck
 ```
 
 - `azurite-queue` inicia solo el servicio de colas.
-- `--location .azurite\data` mantiene los datos dentro de la misma carpeta.
+- `--location` mantiene los datos junto a la instalación. Sin esa opción, Azurite escribe sus archivos (`__queuestorage__`, `__azurite_db_*.json`) en la carpeta actual.
 - `--skipApiVersionCheck` evita errores `The API version ... is not supported by Azurite` cuando el SDK de Azure es más nuevo que el emulador.
 
 Deja la terminal abierta. Azurite está listo cuando imprime `Azurite Queue service successfully listens on http://127.0.0.1:10001`. Deténlo con `Ctrl+C`.
@@ -135,19 +148,21 @@ az storage queue create -n queue01 --only-show-errors
 az storage queue create -n queue02 --only-show-errors
 ```
 
-Ambos comandos deben imprimir `"created": true`. Las colas persisten en `.azurite\data` entre reinicios.
+Ambos comandos deben imprimir `"created": true`. Las colas persisten en la carpeta `data` entre reinicios.
 
 ### Empezar de cero
 
-Detén Azurite primero (`Ctrl+C`); Windows no permite borrar archivos que están en uso. Luego, desde la raíz del repositorio:
+Detén Azurite primero (`Ctrl+C`); Windows no permite borrar archivos que están en uso. Luego, desde cualquier carpeta:
 
 | Shell | Borrar todo (Azurite y datos) | Borrar solo colas y mensajes |
 |---|---|---|
-| cmd | `rmdir /s /q .azurite` | `rmdir /s /q .azurite\data` |
-| Git Bash | `rm -rf .azurite` | `rm -rf .azurite/data` |
-| PowerShell | `Remove-Item -Recurse -Force .azurite` | `Remove-Item -Recurse -Force .azurite\data` |
+| cmd | `rmdir /s /q "%USERPROFILE%\.azurite"` | `rmdir /s /q "%USERPROFILE%\.azurite\data"` |
+| Git Bash | `rm -rf ~/.azurite` | `rm -rf ~/.azurite/data` |
+| PowerShell | `Remove-Item -Recurse -Force "$env:USERPROFILE\.azurite"` | `Remove-Item -Recurse -Force "$env:USERPROFILE\.azurite\data"` |
 
 Después de borrar todo, repite los pasos 1 a 3. Después de borrar solo los datos, repite los pasos 2 y 3.
+
+Una versión anterior de esta guía instalaba Azurite dentro del repositorio, en `.azurite`. Esa carpeta sigue ignorada por git; cuando Azurite ya corra desde tu carpeta de usuario, detenlo y borra la carpeta vieja desde la raíz del repositorio (`rmdir /s /q .azurite` en cmd, `rm -rf .azurite` en Git Bash).
 
 ## Opción 2: Docker Compose
 
