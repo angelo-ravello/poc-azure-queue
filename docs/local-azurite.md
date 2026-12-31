@@ -98,8 +98,8 @@ Azurite is installed once per computer, outside the repository, in `.azurite` un
 `scripts\setup-azurite.cmd` installs Azurite in a new `azurite` folder **inside the folder you run it from**, starts it, creates the queues and prints the variables for Quarkus. Run it from a folder outside the repository, calling it by its full path:
 
 ```bat
-if not exist %USERPROFILE%\tools mkdir %USERPROFILE%\tools
-cd /d %USERPROFILE%\tools
+if not exist "%USERPROFILE%\tools" mkdir "%USERPROFILE%\tools"
+cd /d "%USERPROFILE%\tools"
 C:\repos\poc-azure-queue\scripts\setup-azurite.cmd
 ```
 

@@ -98,8 +98,8 @@ Azurite se instala una sola vez por computadora, fuera del repositorio, en `.azu
 `scripts\setup-azurite.cmd` instala Azurite en una carpeta nueva `azurite` **dentro de la carpeta desde donde lo ejecutas**, lo inicia, crea las colas e imprime las variables para Quarkus. Ejecútalo desde una carpeta fuera del repositorio, llamándolo con su ruta completa:
 
 ```bat
-if not exist %USERPROFILE%\tools mkdir %USERPROFILE%\tools
-cd /d %USERPROFILE%\tools
+if not exist "%USERPROFILE%\tools" mkdir "%USERPROFILE%\tools"
+cd /d "%USERPROFILE%\tools"
 C:\repos\poc-azure-queue\scripts\setup-azurite.cmd
 ```
 
