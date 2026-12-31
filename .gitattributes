@@ -1,0 +1,2 @@
+# cmd scripts break with LF line endings (labels and goto): always check them out with CRLF.
+*.cmd text eol=crlf
