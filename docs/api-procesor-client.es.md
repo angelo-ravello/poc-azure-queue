@@ -81,7 +81,7 @@ StartupEvent (@Priority(APPLICATION), antes de que arranque el consumidor)
  queue01-worker-0 ... queue01-worker-15
 ```
 
-- **`AuthServerRestClient`** llama a `POST /oauth2/token` sin body y con los query params `grant_type=client_credentials`, `client_id`, `client_secret` y `scope` (de `app.rest.auth-server.scope`). La respuesta trae `access_token`, `token_type` y `expires_in`. Como el contrato del servidor de autenticación pone el secret en la URL, nunca actives el logging de requests del REST client para `auth-server`: el secret terminaría en los logs.
+- **`AuthServerRestClient`** llama a `POST /oauth2/token` con un body `application/x-www-form-urlencoded` que lleva `grant_type=client_credentials`, `client_id`, `client_secret` y `scope` (de `app.rest.auth-server.scope`), como lo define el flujo client credentials de OAuth 2.0. La respuesta trae `access_token`, `token_type` y `expires_in`. El body mantiene el secret fuera de las URL y de los access logs, pero nunca actives el logging de requests del REST client para `auth-server`: escribiría el body, secret incluido, en los logs.
 - **`AccessTokenCache`** guarda un token por pod. En la ruta caliente, `token()` es una lectura volatile: sin lock y sin red.
 - **`AccessTokenRefreshJob`** obtiene el primer token en el `StartupEvent` con `@Priority(APPLICATION)`, así que corre antes de que arranque el consumidor de la cola (un fallo al arrancar no es fatal). Después, `@Scheduled(every = "15s", concurrentExecution = SKIP)` llama a `refreshIfDue()`.
 - **La renovación toca en `expiresAt - refresh-before-expiry`.** Con un token de 5 minutos y `60s`, es el minuto 4. El margen se limita a la mitad de la vida del token.
@@ -111,7 +111,7 @@ Los stubs están en `src/test/resources/wiremock/mappings/`. El perfil de carga 
 
 | Archivo                            | Comportamiento                                                                                                                                                   |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth-token.json`                  | Acepta los query params client id `local-client`, secret `local-secret` y scope `api-procesor.process`; devuelve un token `local-<random>` con `expires_in` 300                                           |
+| `auth-token.json`                  | Acepta los parámetros de formulario client id `local-client`, secret `local-secret` y scope `api-procesor.process`; devuelve un token `local-<random>` con `expires_in` 300                                           |
 | `auth-token-invalid-client.json`   | Respaldo con prioridad 10: `401 invalid_client`                                                                                                                  |
 | `api-procesor-create-process.json` | Exige el token Bearer, el query param `attempt`, los headers `Authorization`, `X-Correlation-Id`, `X-Channel-Id`, `X-Request-Id` y `X-Source-System: poc-azure-queue` y los campos del body `$.customerId`, `$.documentNumber` y `$.cardNumber`; devuelve `processId` igual al id de la ruta |
 | `api-procesor-unauthorized.json`   | Respaldo con prioridad 10: `401`                                                                                                                                 |
