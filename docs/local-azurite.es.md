@@ -98,13 +98,14 @@ Azurite se instala una sola vez por computadora, fuera del repositorio, en `.azu
 `scripts\setup-azurite.cmd` instala Azurite en una carpeta nueva `azurite` **dentro de la carpeta desde donde lo ejecutas**, lo inicia, crea las colas e imprime las variables para Quarkus. Ejecútalo desde una carpeta fuera del repositorio, llamándolo con su ruta completa:
 
 ```bat
+if not exist %USERPROFILE%\tools mkdir %USERPROFILE%\tools
 cd /d %USERPROFILE%\tools
 C:\repos\poc-azure-queue\scripts\setup-azurite.cmd
 ```
 
 **Cada ejecución es una instalación limpia: borra las colas y los mensajes de la ejecución anterior.** Qué hace:
 
-1. Revisa la carpeta `azurite` de la carpeta actual. Si existe, tiene archivos y no la creó este script (no tiene la marca `.setup-azurite`), termina con un error y no la toca.
+1. Revisa la carpeta `azurite` de la carpeta actual. Si existe, tiene archivos y no la creó este script (no tiene la marca `.setup-azurite`), termina con un error y no la toca. También rechaza una carpeta actual cuya ruta contiene `!`: npm no puede instalar ahí.
 2. Busca Node.js y la Azure CLI. Usa `NODE_DIR` y `AZ_CLI_DIR` cuando están definidas (las carpetas que contienen `node.exe` y `az.cmd`); si no, busca solo en el PATH **de usuario**, no en el del sistema. Si no encuentra una herramienta, termina con un error.
 3. Verifica que no haya un Azurite corriendo desde esa carpeta y que el puerto 10001 esté libre. Si no es así, termina con un error y no cambia nada: cierra la ventana de Azurite (o presiona `Ctrl+C` en ella) y vuelve a ejecutar el script. El script nunca detiene procesos por su cuenta.
 4. Mueve los logs anteriores a `azurite\bk\<fecha-hora>\` y borra todo lo demás de `azurite\`, y solo ahí: la instalación, `data` y `logs`.

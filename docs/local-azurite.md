@@ -98,13 +98,14 @@ Azurite is installed once per computer, outside the repository, in `.azurite` un
 `scripts\setup-azurite.cmd` installs Azurite in a new `azurite` folder **inside the folder you run it from**, starts it, creates the queues and prints the variables for Quarkus. Run it from a folder outside the repository, calling it by its full path:
 
 ```bat
+if not exist %USERPROFILE%\tools mkdir %USERPROFILE%\tools
 cd /d %USERPROFILE%\tools
 C:\repos\poc-azure-queue\scripts\setup-azurite.cmd
 ```
 
 **Every run is a clean install: it deletes the queues and messages of the previous run.** What it does:
 
-1. Checks the `azurite` folder of the current folder. If it exists, holds files and was not created by this script (it has no `.setup-azurite` marker), it stops with an error and leaves it untouched.
+1. Checks the `azurite` folder of the current folder. If it exists, holds files and was not created by this script (it has no `.setup-azurite` marker), it stops with an error and leaves it untouched. A current folder whose path contains `!` is refused too: npm cannot install there.
 2. Finds Node.js and the Azure CLI. It uses `NODE_DIR` and `AZ_CLI_DIR` when they are set (the folders that hold `node.exe` and `az.cmd`); otherwise it searches only the **user** PATH, not the system one. If a tool is not found, it stops with an error.
 3. Checks that no Azurite is running from that folder and that port 10001 is free. Otherwise it stops with an error and changes nothing: close the Azurite window (or press `Ctrl+C` in it) and run the script again. The script never stops processes itself.
 4. Moves the previous logs to `azurite\bk\<date-time>\` and deletes everything else in `azurite\`, and only there: installation, `data` and `logs`.
