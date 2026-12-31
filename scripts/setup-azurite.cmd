@@ -21,7 +21,7 @@ if not defined AZURITE_HOME set "AZURITE_HOME=%USERPROFILE%\.azurite"
 if not defined QUEUE_PORT set "QUEUE_PORT=10001"
 rem Public development account of Azurite: it only works against the emulator.
 set "ACCOUNT_KEY=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=="
-set "CONNECTION_STRING=DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=%ACCOUNT_KEY%;QueueEndpoint=http://127.0.0.1:%QUEUE_PORT%/devstoreaccount1;"
+set "CONNECTION_STRING=DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=%ACCOUNT_KEY%;QueueEndpoint=http://127.0.0.1:!QUEUE_PORT!/devstoreaccount1;"
 
 rem --- 1. Locate Node.js and the Azure CLI ----------------------------------------------------
 call :locate NODE_DIR node.exe "Node.js"
@@ -29,17 +29,17 @@ if errorlevel 1 exit /b 1
 call :locate AZ_CLI_DIR az.cmd "Azure CLI"
 if errorlevel 1 exit /b 1
 rem npm.cmd runs node.exe from the PATH: put both tools first for this script only.
-set "PATH=%NODE_DIR%;%AZ_CLI_DIR%;%PATH%"
-echo Node.js:   %NODE_DIR%
-echo Azure CLI: %AZ_CLI_DIR%
+set "PATH=!NODE_DIR!;!AZ_CLI_DIR!;%PATH%"
+echo Node.js:   !NODE_DIR!
+echo Azure CLI: !AZ_CLI_DIR!
 
 rem --- 2. Install Azurite ---------------------------------------------------------------------
-set "AZURITE_QUEUE=%AZURITE_HOME%\node_modules\.bin\azurite-queue.cmd"
-if exist "%AZURITE_QUEUE%" (
-    echo Azurite already installed in %AZURITE_HOME%
+set "AZURITE_QUEUE=!AZURITE_HOME!\node_modules\.bin\azurite-queue.cmd"
+if exist "!AZURITE_QUEUE!" (
+    echo Azurite already installed in !AZURITE_HOME!
 ) else (
-    echo Installing Azurite %AZURITE_VERSION% in %AZURITE_HOME% ...
-    call "%NODE_DIR%\npm.cmd" install --prefix "%AZURITE_HOME%" azurite@%AZURITE_VERSION% --no-fund --no-audit
+    echo Installing Azurite !AZURITE_VERSION! in !AZURITE_HOME! ...
+    call "!NODE_DIR!\npm.cmd" install --prefix "!AZURITE_HOME!" azurite@!AZURITE_VERSION! --no-fund --no-audit
     if errorlevel 1 (
         echo ERROR: npm install failed. 1>&2
         exit /b 1
@@ -49,17 +49,17 @@ if exist "%AZURITE_QUEUE%" (
 rem --- 3. Start the queue service unless something already listens on the port ---------------
 call :listening
 if not errorlevel 1 (
-    echo Port %QUEUE_PORT% is already listening; using that Azurite.
+    echo Port !QUEUE_PORT! is already listening; using that Azurite.
 ) else (
     echo Starting Azurite in a new window; close that window or press Ctrl+C there to stop it.
     rem The extra outer quotes are cmd /c syntax: it strips them and runs the rest as one command line.
-    start "Azurite queue :%QUEUE_PORT%" cmd /c ""%AZURITE_QUEUE%" --location "%AZURITE_HOME%\data" --queuePort %QUEUE_PORT% --skipApiVersionCheck"
+    start "Azurite queue :!QUEUE_PORT!" cmd /c ""!AZURITE_QUEUE!" --location "!AZURITE_HOME!\data" --queuePort !QUEUE_PORT! --skipApiVersionCheck"
     for /l %%I in (1,1,30) do (
         call :listening
         if not errorlevel 1 goto :started
         ping -n 2 127.0.0.1 >nul
     )
-    echo ERROR: Azurite did not start listening on port %QUEUE_PORT% within 30 seconds. 1>&2
+    echo ERROR: Azurite did not start listening on port !QUEUE_PORT! within 30 seconds. 1>&2
     exit /b 1
 )
 :started
@@ -67,7 +67,7 @@ if not errorlevel 1 (
 rem --- 4. Create the queues (an existing queue is left as it is) ------------------------------
 for %%Q in (%QUEUES%) do (
     echo Creating queue %%Q ...
-    call "%AZ_CLI_DIR%\az.cmd" storage queue create -n %%Q --connection-string "%CONNECTION_STRING%" --only-show-errors -o none
+    call "!AZ_CLI_DIR!\az.cmd" storage queue create -n %%Q --connection-string "!CONNECTION_STRING!" --only-show-errors -o none
     if errorlevel 1 (
         echo ERROR: could not create queue %%Q. 1>&2
         exit /b 1
@@ -84,11 +84,11 @@ for %%Q in (%QUEUES%) do (
     rem Queue names may contain dashes; environment variable names use underscores.
     set "VAR=!VAR:-=_!"
     echo set !VAR!_NAME=%%Q
-    echo set "!VAR!_CONNECTION_STRING=%CONNECTION_STRING%"
+    echo set "!VAR!_CONNECTION_STRING=!CONNECTION_STRING!"
 )
 echo.
 echo For the Azure CLI and Storage Explorer:
-echo set "AZURE_STORAGE_CONNECTION_STRING=%CONNECTION_STRING%"
+echo set "AZURE_STORAGE_CONNECTION_STRING=!CONNECTION_STRING!"
 exit /b 0
 
 rem ---------------------------------------------------------------------------------------------
@@ -99,6 +99,7 @@ rem user PATH (HKCU\Environment, not the system PATH). Fails when the file is no
 set "LOC_VAR=%~1"
 set "LOC_FILE=%~2"
 set "LOC_DIR=!%LOC_VAR%!"
+if defined LOC_DIR set "LOC_DIR=!LOC_DIR:"=!"
 if defined LOC_DIR (
     if exist "!LOC_DIR!\%LOC_FILE%" goto :locate_found
     echo ERROR: %LOC_VAR%=!LOC_DIR! does not contain %LOC_FILE%. 1>&2
@@ -124,9 +125,10 @@ if "!LOC_DIR:~-1!"=="\" set "LOC_DIR=!LOC_DIR:~0,-1!"
 set "%LOC_VAR%=!LOC_DIR!"
 exit /b 0
 
-rem :listening -> errorlevel 0 when something listens on QUEUE_PORT
+rem :listening -> errorlevel 0 when something listens on QUEUE_PORT. It matches the foreign address
+rem of a listening socket (0.0.0.0:0), not the state: netstat translates LISTENING (ESCUCHANDO, ...).
 :listening
-netstat -ano -p tcp | findstr /r /c:":%QUEUE_PORT% .*LISTENING" >nul
+netstat -ano -p tcp | findstr /r /c:":!QUEUE_PORT!  *0\.0\.0\.0:0 " >nul
 exit /b %errorlevel%
 
 rem :upper VAR -> upper-cases the value of VAR (replacement in cmd ignores case)
