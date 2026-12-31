@@ -49,7 +49,8 @@ nb-configuration.xml
 # Azurite: older in-repo installs and files it writes to the current folder without --location (docs/local-azurite.md)
 .azurite/
 __azurite_db_*.json
-# Folder created by scripts/setup-azurite.cmd when run from the repository root
+# Folders created by scripts/setup-azurite.cmd (next to the script; /azurite/ by older versions)
+/scripts/azurite/
 /azurite/
 __queuestorage__/
 

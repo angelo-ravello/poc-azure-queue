@@ -1,23 +1,25 @@
 @echo off
-rem Clean install of Azurite for local development in an "azurite" folder created in the current
-rem folder (where you run the script). Every run keeps the previous logs in azurite\bk, deletes
-rem everything else in azurite\ (installation and data), installs Azurite again, starts the queue
-rem service, creates the queues and prints the connection settings for Quarkus. If Azurite is
-rem already running it stops with an error and changes nothing. Needs no admin rights.
-rem See docs/local-azurite.md.
+rem Clean install of Azurite for local development, in an "azurite" folder next to this script.
+rem Every run keeps the previous logs in azurite\bk, deletes everything else in azurite\, installs
+rem Azurite again, starts it once to create the queues, stops that instance, and writes
+rem azurite\start-azurite.cmd, which starts the server in its own console from then on.
+rem If an Azurite is already running from azurite\ or port 10001 is busy, it stops with an error
+rem and changes nothing. Everything it writes stays in azurite\: npm cache, Azure CLI settings,
+rem data and logs. Needs no admin rights. See docs/local-azurite.md.
 rem
-rem Usage:   cd \path\for\azurite && \path\to\setup-azurite.cmd [queue ...]
-rem Example: cd %USERPROFILE%\tools && D:\repo\scripts\setup-azurite.cmd queue01 queue02
-rem The current folder and the arguments are read before delayed expansion is on, which would
+rem Usage:   setup-azurite.cmd [queue ...]
+rem Example: setup-azurite.cmd queue01 queue02
+rem
+rem The script folder and the arguments are read before delayed expansion is on, which would
 rem drop a ! from them.
 setlocal EnableExtensions DisableDelayedExpansion
-set "START_DIR=%CD%"
+set "SCRIPT_DIR=%~dp0"
 set "ARGS=%*"
 rem npm.cmd and the Azurite launcher are batch files that drop a ! from their arguments, so npm
 rem would install somewhere else. Refuse such a folder before anything is touched.
-set "NO_BANG=%START_DIR:!=%"
-if not "%NO_BANG%"=="%START_DIR%" (
-    echo ERROR: the current folder contains "!", which npm cannot handle. Run the script from another folder. 1>&2
+set "NO_BANG=%SCRIPT_DIR:!=%"
+if not "%NO_BANG%"=="%SCRIPT_DIR%" (
+    echo ERROR: the script folder contains "!", which npm cannot handle. Move the script to another folder. 1>&2
     exit /b 1
 )
 setlocal EnableDelayedExpansion
@@ -37,17 +39,16 @@ rem Public development account of Azurite: it only works against the emulator.
 set "ACCOUNT_KEY=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=="
 set "CONNECTION_STRING=DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=%ACCOUNT_KEY%;QueueEndpoint=http://127.0.0.1:!QUEUE_PORT!/devstoreaccount1;"
 
-rem Installation folder: azurite\ in the current folder, the only place the script deletes
-rem anything (everything in it but bk). A marker file tells a folder made by this script from an
-rem unrelated "azurite" folder (a clone of the Azurite sources, say), which is never touched.
-set "AZURITE_HOME=!START_DIR!"
-if "!AZURITE_HOME:~-1!"=="\" set "AZURITE_HOME=!AZURITE_HOME:~0,-1!"
-set "AZURITE_HOME=!AZURITE_HOME!\azurite"
+rem Installation folder: azurite\ next to this script, the only place the script deletes anything
+rem (everything in it but bk and the marker). The marker tells a folder made by this script from
+rem an unrelated "azurite" folder (a clone of the Azurite sources, say), which is never touched.
+set "AZURITE_HOME=!SCRIPT_DIR!azurite"
 set "MARKER=!AZURITE_HOME!\.setup-azurite"
+set "START_SCRIPT=!AZURITE_HOME!\start-azurite.cmd"
 if exist "!AZURITE_HOME!\" if not exist "!MARKER!" (
     dir /b /a "!AZURITE_HOME!" 2>nul | findstr "^" >nul && (
         echo ERROR: !AZURITE_HOME! exists and was not created by this script; it is left untouched. 1>&2
-        echo        Run the script from another folder, or delete or rename that folder. 1>&2
+        echo        Delete or rename that folder, or move the script to another folder. 1>&2
         exit /b 1
     )
 )
@@ -64,15 +65,20 @@ if not exist "!NODE_DIR!\npm.cmd" (
 )
 rem npm.cmd runs node.exe from the PATH: put both tools first for this script only.
 set "PATH=!NODE_DIR!;!AZ_CLI_DIR!;%PATH%"
+rem Keep npm and the Azure CLI from writing to the user profile: their cache and settings go
+rem into azurite\ (by default, %LOCALAPPDATA%\npm-cache and %USERPROFILE%\.azure).
+set "npm_config_cache=!AZURITE_HOME!\npm-cache"
+set "npm_config_update_notifier=false"
+set "AZURE_CONFIG_DIR=!AZURITE_HOME!\az-config"
+set "AZURE_CORE_COLLECT_TELEMETRY=no"
 echo Node.js:   !NODE_DIR!
 echo Azure CLI: !AZ_CLI_DIR!
 echo Azurite:   !AZURITE_HOME!
 
 rem --- 2. Stop if Azurite is already running: its files are in use and its data would be lost --
-rem Read-only check: node.exe processes that run code from AZURITE_HOME\node_modules\. Inside
-rem for /f, cmd splits on = and , outside quotes, so the PowerShell command has no nested quotes.
-for /f %%P in ('powershell -NoProfile -Command "$m = ($env:AZURITE_HOME + '\node_modules\').ToLower(); Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -and $_.CommandLine.ToLower().Contains($m) } | ForEach-Object { $_.ProcessId }"') do (
-    echo ERROR: another Azurite instance is running from !AZURITE_HOME! ^(PID %%P^). 1>&2
+call :running_pid
+if defined RUNNING_PID (
+    echo ERROR: another Azurite instance is running from !AZURITE_HOME! ^(PID !RUNNING_PID!^). 1>&2
     echo        Close its window or press Ctrl+C in it, then run this script again. 1>&2
     exit /b 1
 )
@@ -115,20 +121,23 @@ for /f "delims=" %%E in ('dir /b /a "!AZURITE_HOME!" 2^>nul') do if /i not "%%E"
     exit /b 1
 )
 
-rem --- 4. Install Azurite ---------------------------------------------------------------------
+rem --- 4. Install Azurite and write the start script ------------------------------------------
 echo Installing Azurite !AZURITE_VERSION! in !AZURITE_HOME! ...
 call "!NODE_DIR!\npm.cmd" install --prefix "!AZURITE_HOME!" azurite@!AZURITE_VERSION! --no-fund --no-audit
 if errorlevel 1 (
     echo ERROR: npm install failed. 1>&2
     exit /b 1
 )
-
-rem --- 5. Start the queue service in a new window ---------------------------------------------
 mkdir "!AZURITE_HOME!\logs"
-set "AZURITE_QUEUE=!AZURITE_HOME!\node_modules\.bin\azurite-queue.cmd"
-echo Starting Azurite in a new window; close that window or press Ctrl+C there to stop it.
-rem The extra outer quotes are cmd /c syntax: it strips them and runs the rest as one command line.
-start "Azurite queue :!QUEUE_PORT!" cmd /c ""!AZURITE_QUEUE!" --location "!AZURITE_HOME!\data" --debug "!AZURITE_HOME!\logs\azurite-debug.log" --queuePort !QUEUE_PORT! --skipApiVersionCheck"
+call :write_start_script
+if not exist "!START_SCRIPT!" (
+    echo ERROR: cannot write !START_SCRIPT!. 1>&2
+    exit /b 1
+)
+
+rem --- 5. Start Azurite once, create the queues, stop it --------------------------------------
+echo Starting Azurite to create the queues ...
+start "Azurite setup :!QUEUE_PORT!" /min cmd /c ""!START_SCRIPT!""
 for /l %%I in (1,1,30) do (
     call :listening
     if not errorlevel 1 goto :started
@@ -136,22 +145,30 @@ for /l %%I in (1,1,30) do (
 )
 echo ERROR: Azurite did not start listening on port !QUEUE_PORT! within 30 seconds. 1>&2
 echo        See !AZURITE_HOME!\logs\azurite-debug.log 1>&2
+call :stop_started
 exit /b 1
 :started
-
-rem --- 6. Create the queues -------------------------------------------------------------------
 for %%Q in (!QUEUES!) do (
     echo Creating queue %%Q ...
     call "!AZ_CLI_DIR!\az.cmd" storage queue create -n %%Q --connection-string "!CONNECTION_STRING!" --only-show-errors -o none
     if errorlevel 1 (
         echo ERROR: could not create queue %%Q. 1>&2
+        call :stop_started
         exit /b 1
     )
 )
+rem Azurite saves its metadata to disk every few seconds; stopping it right away would lose the
+rem queues just created.
+echo Waiting for Azurite to save the queues ...
+ping -n 11 127.0.0.1 >nul
+call :stop_started
 
-rem --- 7. Print the settings for Quarkus ------------------------------------------------------
+rem --- 6. Print how to start Azurite and the settings for Quarkus -----------------------------
 echo.
-echo Azurite is ready. Set these variables before starting the application (cmd syntax):
+echo Azurite is installed. Start it with (Ctrl+C or closing the window stops it):
+echo   "!START_SCRIPT!"
+echo.
+echo Then set these variables before starting the application (cmd syntax):
 echo.
 for %%Q in (!QUEUES!) do (
     set "VAR=%%Q"
@@ -167,6 +184,45 @@ echo set "AZURE_STORAGE_CONNECTION_STRING=!CONNECTION_STRING!"
 exit /b 0
 
 rem ---------------------------------------------------------------------------------------------
+rem :write_start_script -> writes azurite\start-azurite.cmd. It finds its own folder with %~dp0
+rem and runs Azurite in its console: Ctrl+C or closing the window stops it.
+:write_start_script
+> "!START_SCRIPT!" echo @echo off
+>>"!START_SCRIPT!" echo rem Starts the Azurite queue service installed in this folder by setup-azurite.cmd.
+>>"!START_SCRIPT!" echo rem It runs in this console: press Ctrl+C or close the window to stop it.
+>>"!START_SCRIPT!" echo setlocal
+>>"!START_SCRIPT!" echo set "HOME_DIR=%%~dp0"
+>>"!START_SCRIPT!" echo set "HOME_DIR=%%HOME_DIR:~0,-1%%"
+>>"!START_SCRIPT!" echo set "PATH=!NODE_DIR!;%%PATH%%"
+>>"!START_SCRIPT!" echo netstat -ano -p tcp ^| findstr /r /c:":!QUEUE_PORT!  *0\.0\.0\.0:0 " ^>nul ^&^& (
+>>"!START_SCRIPT!" echo     echo ERROR: port !QUEUE_PORT! is already in use, probably by another Azurite instance. 1^>^&2
+>>"!START_SCRIPT!" echo     pause
+>>"!START_SCRIPT!" echo     exit /b 1
+>>"!START_SCRIPT!" echo ^)
+>>"!START_SCRIPT!" echo if not exist "%%HOME_DIR%%\logs" mkdir "%%HOME_DIR%%\logs"
+>>"!START_SCRIPT!" echo title Azurite queue :!QUEUE_PORT!
+>>"!START_SCRIPT!" echo echo Azurite queue service on http://127.0.0.1:!QUEUE_PORT! - press Ctrl+C or close this window to stop it.
+>>"!START_SCRIPT!" echo "%%HOME_DIR%%\node_modules\.bin\azurite-queue.cmd" --location "%%HOME_DIR%%\data" --debug "%%HOME_DIR%%\logs\azurite-debug.log" --queuePort !QUEUE_PORT! --skipApiVersionCheck --disableTelemetry
+exit /b 0
+
+rem :running_pid -> RUNNING_PID = the PID of a node.exe that runs code from AZURITE_HOME\node_modules\
+rem (read-only). Inside for /f, cmd splits on = and , outside quotes, so the PowerShell command has
+rem no nested quotes.
+:running_pid
+set "RUNNING_PID="
+for /f %%P in ('powershell -NoProfile -Command "$m = ($env:AZURITE_HOME + '\node_modules\').ToLower(); Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -and $_.CommandLine.ToLower().Contains($m) } | ForEach-Object { $_.ProcessId }"') do set "RUNNING_PID=%%P"
+exit /b 0
+
+rem :stop_started -> stops the Azurite this script started in step 5, and only that one: a
+rem node.exe that runs code from AZURITE_HOME\node_modules\ (step 2 made sure none ran before).
+:stop_started
+call :running_pid
+if defined RUNNING_PID (
+    taskkill /PID !RUNNING_PID! /F >nul 2>&1
+    echo Stopped the setup instance of Azurite ^(PID !RUNNING_PID!^).
+)
+exit /b 0
+
 rem :locate VAR file "label"
 rem Keeps VAR if it already points to a folder with the file; otherwise searches each entry of the
 rem user PATH (HKCU\Environment, not the system PATH). Fails when the file is not found.
