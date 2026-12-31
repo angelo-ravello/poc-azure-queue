@@ -95,41 +95,49 @@ Azurite se instala una sola vez por computadora, fuera del repositorio, en `.azu
 
 ### Atajo: script de configuración (cmd)
 
-`scripts\setup-azurite.cmd` instala Azurite en una carpeta nueva `azurite` **dentro de la carpeta desde donde lo ejecutas**, lo inicia, crea las colas e imprime las variables para Quarkus. Ejecútalo desde una carpeta fuera del repositorio, llamándolo con su ruta completa:
+`scripts\setup-azurite.cmd` instala Azurite en una carpeta `azurite` **junto al propio script**, sin importar desde dónde lo llames. Crea las colas, detiene el servidor que inició para eso, escribe `azurite\start-azurite.cmd` para iniciarlo de ahí en adelante e imprime las variables para Quarkus. Copia el script a la carpeta donde quieres Azurite, fuera del repositorio, y ejecútalo ahí; luego inicia el servidor:
 
 ```bat
-if not exist "%USERPROFILE%\tools" mkdir "%USERPROFILE%\tools"
-cd /d "%USERPROFILE%\tools"
-C:\repos\poc-azure-queue\scripts\setup-azurite.cmd
+if not exist "%USERPROFILE%\tools\azurite-setup" mkdir "%USERPROFILE%\tools\azurite-setup"
+copy C:\repos\poc-azure-queue\scripts\setup-azurite.cmd "%USERPROFILE%\tools\azurite-setup\"
+"%USERPROFILE%\tools\azurite-setup\setup-azurite.cmd"
+"%USERPROFILE%\tools\azurite-setup\azurite\start-azurite.cmd"
 ```
 
 **Cada ejecución es una instalación limpia: borra las colas y los mensajes de la ejecución anterior.** Qué hace:
 
-1. Revisa la carpeta `azurite` de la carpeta actual. Si existe, tiene archivos y no la creó este script (no tiene la marca `.setup-azurite`), termina con un error y no la toca. También rechaza una carpeta actual cuya ruta contiene `!`: npm no puede instalar ahí.
+1. Revisa la carpeta `azurite` junto al script. Si existe, tiene archivos y no la creó este script (no tiene la marca `.setup-azurite`), termina con un error y no la toca. También rechaza una carpeta del script cuya ruta contiene `!`: npm no puede instalar ahí.
 2. Busca Node.js y la Azure CLI. Usa `NODE_DIR` y `AZ_CLI_DIR` cuando están definidas (las carpetas que contienen `node.exe` y `az.cmd`); si no, busca solo en el PATH **de usuario**, no en el del sistema. Si no encuentra una herramienta, termina con un error.
-3. Verifica que no haya un Azurite corriendo desde esa carpeta y que el puerto 10001 esté libre. Si no es así, termina con un error y no cambia nada: cierra la ventana de Azurite (o presiona `Ctrl+C` en ella) y vuelve a ejecutar el script. El script nunca detiene procesos por su cuenta.
-4. Mueve los logs anteriores a `azurite\bk\<fecha-hora>\` y borra todo lo demás de `azurite\`, y solo ahí: la instalación, `data` y `logs`.
-5. Instala Azurite 3.38.0 de nuevo (unos 30 segundos) e inicia el servicio de colas en una ventana nueva, con su log de depuración en `azurite\logs\azurite-debug.log`. Cierra esa ventana, o presiona `Ctrl+C` en ella, para detener Azurite.
-6. Crea las colas, `queue01` y `queue02` por defecto.
+3. Verifica que no haya un Azurite corriendo desde esa carpeta y que el puerto 10001 esté libre. Si no es así, termina con un error y no cambia nada: cierra la ventana de Azurite (o presiona `Ctrl+C` en ella) y vuelve a ejecutar el script. Nunca detiene un proceso que no inició.
+4. Mueve los logs anteriores a `azurite\bk\<fecha-hora>\` y borra todo lo demás de `azurite\`, y solo ahí.
+5. Instala Azurite 3.38.0 de nuevo (unos 30 segundos) y escribe `azurite\start-azurite.cmd`.
+6. Inicia Azurite en una ventana minimizada, crea las colas (`queue01` y `queue02` por defecto), espera unos 10 segundos para que Azurite las guarde en disco y detiene esa instancia.
 7. Imprime los comandos `set` de `QUEUE01_NAME`, `QUEUE01_CONNECTION_STRING` y los demás, listos para pegar en la terminal donde inicias la aplicación, además de `AZURE_STORAGE_CONNECTION_STRING` para la Azure CLI.
 
+`start-azurite.cmd` ejecuta el servicio de colas de su propia carpeta en la consola donde lo abres, con su log de depuración en `azurite\logs\azurite-debug.log`. Se mantiene abierto hasta que presionas `Ctrl+C` o cierras la ventana, y Azurite se detiene con él. No inicia si el puerto 10001 ya está en uso. Puedes mover la carpeta: el script de inicio encuentra sus archivos a partir de su propia ubicación.
+
 ```
-<carpeta actual>\azurite\
+<carpeta del script>\azurite\
 ├── .setup-azurite                          Marca: el script creó la carpeta
+├── start-azurite.cmd                       Inicia Azurite en la consola actual
 ├── bk\20261231-154538\azurite-debug.log   Logs de ejecuciones anteriores (se conservan; bórralos a mano)
 ├── logs\azurite-debug.log                  Log de la ejecución actual
-├── data\                                   Colas y mensajes de la ejecución actual
-└── node_modules\                           Azurite
+├── data\                                   Colas y mensajes
+├── node_modules\                           Azurite
+├── npm-cache\                              Caché de npm de esta instalación
+└── az-config\                              Configuración de la Azure CLI de esta instalación
 ```
+
+El script no escribe nada fuera de `azurite\`: apunta la caché de npm (`npm_config_cache`) y la configuración de la Azure CLI (`AZURE_CONFIG_DIR`) hacia ella, en lugar de `%LOCALAPPDATA%\npm-cache` y `%USERPROFILE%\.azure`, y desactiva la telemetría de Azurite y de la Azure CLI. Del perfil de usuario solo lee: el PATH de usuario desde el registro (`HKCU\Environment`) y, a través de npm, `%USERPROFILE%\.npmrc` si existe (donde suele estar el proxy o el registro corporativo).
 
 Pasa otros nombres de colas como argumentos, y las carpetas de las herramientas como variables cuando no están en el PATH de usuario (sin espacio antes de `&&`):
 
 ```bat
-C:\repos\poc-azure-queue\scripts\setup-azurite.cmd queue01 queue02 queue03
-set "AZ_CLI_DIR=C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin"&& C:\repos\poc-azure-queue\scripts\setup-azurite.cmd
+"%USERPROFILE%\tools\azurite-setup\setup-azurite.cmd" queue01 queue02 queue03
+set "AZ_CLI_DIR=C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin"&& "%USERPROFILE%\tools\azurite-setup\setup-azurite.cmd"
 ```
 
-El MSI de la Azure CLI se instala en `Program Files` y se agrega al PATH **del sistema**, así que el script no la encuentra ahí: define `AZ_CLI_DIR` o usa el ZIP de la Azure CLI en una carpeta de usuario. Si ejecutas el script desde la raíz del repositorio, git ignora `azurite\`.
+El MSI de la Azure CLI se instala en `Program Files` y se agrega al PATH **del sistema**, así que el script no la encuentra ahí: define `AZ_CLI_DIR` o usa el ZIP de la Azure CLI en una carpeta de usuario. Si ejecutas el script desde `scripts\` en el repositorio, git ignora `scripts\azurite\`.
 
 ### 1. Instalar Azurite en tu carpeta de usuario
 

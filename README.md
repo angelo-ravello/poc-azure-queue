@@ -39,7 +39,7 @@ None of them needs admin rights: Node.js and the Azure CLI have official portabl
 
 Full guide, options and troubleshooting: [docs/local-azurite.md](docs/local-azurite.md). The commands below are for cmd; the guide also shows the Git Bash and PowerShell versions.
 
-**1. Install and start Azurite** in `.azurite` under your user folder, outside the repository (delete it to start from scratch). `scripts\setup-azurite.cmd`, run from any folder, does steps 1 and 2 from scratch in an `azurite` folder there (a clean install that deletes previous queues) and prints the variables for the application ([details](docs/local-azurite.md#shortcut-setup-script-cmd)):
+**1. Install and start Azurite** in `.azurite` under your user folder, outside the repository (delete it to start from scratch). `scripts\setup-azurite.cmd`, copied to any folder, does step 1 and creates the queues from scratch in an `azurite` folder next to it (a clean install that deletes previous queues), writes `azurite\start-azurite.cmd` to start the server and prints the variables for the application ([details](docs/local-azurite.md#shortcut-setup-script-cmd)):
 
 ```bat
 npm install --prefix "%USERPROFILE%\.azurite" azurite@3.38.0
