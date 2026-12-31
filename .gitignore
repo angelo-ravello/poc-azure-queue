@@ -49,6 +49,8 @@ nb-configuration.xml
 # Azurite: older in-repo installs and files it writes to the current folder without --location (docs/local-azurite.md)
 .azurite/
 __azurite_db_*.json
+# Folder created by scripts/setup-azurite.cmd when run from the repository root
+/azurite/
 __queuestorage__/
 
 # WireMock standalone JAR for load tests (docs/load-testing.md)
