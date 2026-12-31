@@ -20,8 +20,8 @@ Target flow:
 No Maven wrapper is committed; use the system `mvn`.
 
 ```shell
-npm install --prefix .azurite azurite@3.38.0                                                        # Azurite into the local, git-ignored .azurite folder
-.azurite\node_modules\.bin\azurite-queue --location .azurite\data --queuePort 10001 --skipApiVersionCheck   # start it (cmd); delete .azurite to reset
+npm install --prefix "%USERPROFILE%\.azurite" azurite@3.38.0                                             # Azurite into the user folder, outside the repo (Git Bash: ~/.azurite)
+"%USERPROFILE%\.azurite\node_modules\.bin\azurite-queue" --location "%USERPROFILE%\.azurite\data" --queuePort 10001 --skipApiVersionCheck   # start it (cmd); delete the folder to reset
 docker compose up -d                      # alternative: Azurite on :10001 with queue01/queue02 created
 mvn quarkus:dev -Dquarkus.profile=local   # Azurite + WireMock stubs (src/test/resources/wiremock) on :8089
 ENABLE_MAVEN_LOCAL_PROFILE=true mvn quarkus:dev   # Maven `local` profile: quarkus.profile=local,mock-queue, no Azurite (cmd: set ENABLE_MAVEN_LOCAL_PROFILE=true&& mvn quarkus:dev)
@@ -138,7 +138,7 @@ Every pod runs with **1.5 GiB RAM and 2 CPUs**, and **multiple replicas** consum
 
 `mock-queue` profile (`docs/mock-queue.md`): Azure beans that must not exist in it (every `AzureQueueConsumer` subclass such as `Queue01Consumer`, the azure health checks, `Queue02FailedMessagePublisher`) carry `@UnlessBuildProfile(MockQueueProfile.NAME)`; mock beans carry `@IfBuildProfile`. It is a build profile: a `prod` jar never contains the endpoint. A new Azure-only bean that would connect at startup needs the same `@UnlessBuildProfile`. In PowerShell, `-D` arguments with dots or commas must be quoted (`'-Dquarkus.profile=local,mock-queue'`). Port 8090, because Docker Desktop and WSL hold 8080 on this machine.
 
-`docs/local-azurite.md` is the source of truth for Azurite (Node.js in the local `.azurite` folder, or Docker Compose), configuration values and queue clients. Gotchas found while verifying it:
+`docs/local-azurite.md` is the source of truth for Azurite (Node.js in `%USERPROFILE%\.azurite`, outside the repository, or Docker Compose), configuration values and queue clients. Gotchas found while verifying it:
 
 - The Azure CLI rejects `UseDevelopmentStorage=true`; use the explicit `devstoreaccount1` connection string, ideally via `AZURE_STORAGE_CONNECTION_STRING`. The Java SDK accepts the shortcut.
 - In Git Bash, `az ... -o tsv` ends lines with `\r\n`: strip with `tr -d '\r'` before reusing values such as `popReceipt`, or Azurite answers `Authentication failure`.
@@ -153,7 +153,7 @@ Every pod runs with **1.5 GiB RAM and 2 CPUs**, and **multiple replicas** consum
   - Code blocks, commands, file names, identifiers, configuration keys and log lines stay exactly as in English. Translate only prose, headings, table text and comments that explain steps.
   - Change both versions in the same commit; never leave them out of sync.
   - `CLAUDE.md` is guidance for Claude, not user documentation, and stays in English only.
-- **Tools must not need admin rights.** Corporate machines often block admin access and package managers. Recommend portable ZIPs or per-user installers (Node.js ZIP, Azure CLI ZIP, Storage Explorer "Install for me only"). Never suggest `winget`, Chocolatey or other package managers, global installs (`npm install -g`) or MSI installers that need elevation. Install project tools in a local, git-ignored folder when possible, so deleting the folder resets them.
+- **Tools must not need admin rights.** Corporate machines often block admin access and package managers. Recommend portable ZIPs or per-user installers (Node.js ZIP, Azure CLI ZIP, Storage Explorer "Install for me only"). Never suggest `winget`, Chocolatey or other package managers, global installs (`npm install -g`) or MSI installers that need elevation. Install project tools in a dedicated folder when possible, so deleting the folder resets them. Azurite goes in the user folder (`%USERPROFILE%\.azurite`, `~/.azurite` in Git Bash), never inside the repository; `.azurite/` stays git-ignored only for older in-repo installs.
 - **Environment variable contract.** `docs/environment-variables.md` (and its twin) holds the full `.env.example` content: every `${VAR}` that `application.yml` reads. When a property gains or loses a variable, update both docs and `.env.example` (if it exists) in the same commit. Claude Code permissions block writing `.env*` files here, so the user creates `.env.example` from that block.
 - **Validate commands before documenting them**, at least in **cmd** and Git Bash on Windows. Show a cmd variant wherever the syntax differs: quoting (cmd has no single quotes), `set` vs `export`, `%VAR%`, `for /f` instead of `read`, backslashes in paths.
 
