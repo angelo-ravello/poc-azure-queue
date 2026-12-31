@@ -1,12 +1,13 @@
 @echo off
-rem Clean install of Azurite for local development, every run: keeps the previous logs in
-rem %USERPROFILE%\.azurite\bk, deletes everything else in that folder (installation and data),
-rem installs Azurite again, starts the queue service, creates the queues and prints the connection
-rem settings for Quarkus. If Azurite is already running it stops with an error and changes nothing.
-rem Needs no admin rights. See docs/local-azurite.md.
+rem Clean install of Azurite for local development in an "azurite" folder created in the current
+rem folder (where you run the script). Every run keeps the previous logs in azurite\bk, deletes
+rem everything else in azurite\ (installation and data), installs Azurite again, starts the queue
+rem service, creates the queues and prints the connection settings for Quarkus. If Azurite is
+rem already running it stops with an error and changes nothing. Needs no admin rights.
+rem See docs/local-azurite.md.
 rem
-rem Usage:   scripts\setup-azurite.cmd [queue ...]
-rem Example: scripts\setup-azurite.cmd queue01 queue02
+rem Usage:   cd \path\for\azurite && \path\to\setup-azurite.cmd [queue ...]
+rem Example: cd %USERPROFILE%\tools && D:\repo\scripts\setup-azurite.cmd queue01 queue02
 setlocal EnableExtensions EnableDelayedExpansion
 
 rem ---------------------------------------------------------------------------------------------
@@ -24,18 +25,31 @@ rem Public development account of Azurite: it only works against the emulator.
 set "ACCOUNT_KEY=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=="
 set "CONNECTION_STRING=DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=%ACCOUNT_KEY%;QueueEndpoint=http://127.0.0.1:!QUEUE_PORT!/devstoreaccount1;"
 
-rem Installation folder: the only place the script deletes anything (everything in it but bk).
-if not defined USERPROFILE (
-    echo ERROR: USERPROFILE is not set. 1>&2
-    exit /b 1
+rem Installation folder: azurite\ in the current folder, the only place the script deletes
+rem anything (everything in it but bk). A marker file tells a folder made by this script from an
+rem unrelated "azurite" folder (a clone of the Azurite sources, say), which is never touched.
+set "AZURITE_HOME=%CD%"
+if "!AZURITE_HOME:~-1!"=="\" set "AZURITE_HOME=!AZURITE_HOME:~0,-1!"
+set "AZURITE_HOME=!AZURITE_HOME!\azurite"
+set "MARKER=!AZURITE_HOME!\.setup-azurite"
+if exist "!AZURITE_HOME!\" if not exist "!MARKER!" (
+    dir /b /a "!AZURITE_HOME!" 2>nul | findstr "^" >nul && (
+        echo ERROR: !AZURITE_HOME! exists and was not created by this script; it is left untouched. 1>&2
+        echo        Run the script from another folder, or delete or rename that folder. 1>&2
+        exit /b 1
+    )
 )
-set "AZURITE_HOME=%USERPROFILE%\.azurite"
 
 rem --- 1. Locate Node.js and the Azure CLI ----------------------------------------------------
 call :locate NODE_DIR node.exe "Node.js"
 if errorlevel 1 exit /b 1
 call :locate AZ_CLI_DIR az.cmd "Azure CLI"
 if errorlevel 1 exit /b 1
+rem Checked now, before anything is deleted: the install in step 4 needs it.
+if not exist "!NODE_DIR!\npm.cmd" (
+    echo ERROR: npm.cmd not found in !NODE_DIR!. 1>&2
+    exit /b 1
+)
 rem npm.cmd runs node.exe from the PATH: put both tools first for this script only.
 set "PATH=!NODE_DIR!;!AZ_CLI_DIR!;%PATH%"
 echo Node.js:   !NODE_DIR!
@@ -80,6 +94,7 @@ if exist "!AZURITE_HOME!\" (
 ) else (
     mkdir "!AZURITE_HOME!"
 )
+type nul > "!MARKER!"
 
 rem --- 4. Install Azurite ---------------------------------------------------------------------
 echo Installing Azurite !AZURITE_VERSION! in !AZURITE_HOME! ...
