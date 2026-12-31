@@ -240,9 +240,8 @@ src/main/java/pe/aravello/
 │   ├── port/out/               Contracts for the outside world (RecordParser, ProcessorGateway, FieldEncryptor, EventPublisher, FailedMessagePublisher)
 │   └── service/                Use case: parse, API Procesor, encrypt, Kafka; failures go to queue02 (retry policy)
 └── infrastructure/
-    ├── config/                 Worker tuning (@ConfigMapping)
+    ├── config/                 Worker settings (@ConfigMapping, max-delivery-attempts)
     │   └── keyvault/           Config source that reads secrets from Azure Key Vault
-    ├── health/                 Liveness and readiness checks of the consumer
     ├── logging/                MDC binding for log correlation
     ├── rest/
     │   ├── apiprocesor/        ProcessorGateway adapter (headers, Bearer token)
@@ -253,10 +252,11 @@ src/main/java/pe/aravello/
     └── messaging/azure/
         ├── AzureQueueClient        Base client: receive, delete, send
         ├── AzureQueueProperties    Base config: name, connection-string
-        ├── AzureQueueConsumer      Polling daemon for queue01
-        ├── AzureQueueFailedMessagePublisher   FailedMessagePublisher adapter on queue02
-        ├── queue01/                Queue01Properties + Queue01Client
-        └── queue02/                Queue02Properties + Queue02Client
+        ├── consumer/               AzureQueueConsumer (poller, workers, shutdown), AzureConsumerProperties, PollerStatus
+        ├── publisher/              AzureQueuePublisher (send, log, wrap failures)
+        ├── health/                 Liveness and readiness checks for every consumer
+        ├── queue01/                Queue01Properties, Queue01Client, Queue01ConsumerProperties, Queue01Consumer
+        └── queue02/                Queue02Properties, Queue02Client, Queue02FailedMessagePublisher
 
 src/main/resources/openapi/api-procesor-v1.yaml   OpenAPI contract of API Procesor
 target/generated-sources/open-api/                Generated client (build output, never edited)
@@ -270,7 +270,9 @@ Each queue has its own typed client, so injection needs no CDI qualifiers. To ad
 2. Add `Queue03Properties extends AzureQueueProperties` with `@ConfigMapping(prefix = "app.azure.storage.queues.queue03")`.
 3. Add `Queue03Client extends AzureQueueClient`, annotated `@Singleton`, with a constructor `(Queue03Properties, HttpClient)` that calls `super`.
 4. Add the `app.azure.storage.queues.queue03` block (`name`, `connection-string`) to `application.yml`.
-5. Inject `Queue03Client` where it is needed.
+5. To consume it, add `Queue03ConsumerProperties extends AzureConsumerProperties` (`@ConfigMapping(prefix = "app.azure.storage.queues.queue03.consumer")`, block `consumer:` in `application.yml`) and `Queue03Consumer extends AzureQueueConsumer`, annotated `@Singleton` and `@UnlessBuildProfile(MockQueueProfile.NAME)`, implementing `process(MessageContext)`. Polling, workers, shutdown, MDC and health come from the base.
+6. To publish to it, add `Queue03Publisher extends AzureQueuePublisher`, annotated `@Singleton`, which calls `send(payload)`.
+7. Inject `Queue03Client` (or the consumer or publisher) where it is needed.
 
 ## Tests and build
 
@@ -278,7 +280,7 @@ If the [Maven local profile](#maven-local-profile) is active, add `-P '!local'` 
 
 ```shell
 mvn test                                  # unit tests + JaCoCo report in target/site/jacoco/index.html
-mvn test -Dtest=AzureQueueConsumerTest    # a single test class
+mvn test -Dtest=AzureQueueConsumerTest    # a single test class (the base consumer)
 mvn package                               # target/quarkus-app/quarkus-run.jar
 java -jar target/quarkus-app/quarkus-run.jar
 ```

@@ -8,9 +8,9 @@ El perfil `mock-queue` reemplaza las dos colas por un endpoint HTTP. Envías el 
 
 | Pieza                                                       | Por defecto         | Con `mock-queue`                                                   |
 | ----------------------------------------------------------- | ------------------- | ------------------------------------------------------------------ |
-| `AzureQueueConsumer` (consulta `queue01`)                   | Activo              | No se construye                                                    |
-| Health checks `queue01-poller` y `queue01-consumer`         | Activos             | No se construyen (solo queda `api-procesor-token`)                 |
-| Publicador de `queue02` (mensajes fallidos)                 | `AzureQueueFailedMessagePublisher` | `MockQueueFailedMessagePublisher`: registra en el log solo la longitud del texto original, no guarda nada |
+| `Queue01Consumer` (consulta `queue01`)                   | Activo              | No se construye                                                    |
+| Health checks `queue-poller` y `queue-consumer`         | Activos             | No se construyen (solo queda `api-procesor-token`)                 |
+| Publicador de `queue02` (mensajes fallidos)                 | `Queue02FailedMessagePublisher` | `MockQueueFailedMessagePublisher`: registra en el log solo la longitud del texto original, no guarda nada |
 | Servidor HTTP principal                                     | Apagado             | Encendido, puerto `8090`, con `POST /mock-queue/queue01/messages`  |
 | `ProcessMessageUseCase`, cliente de API Procesor, mock de Kafka | Igual           | Igual                                                              |
 
@@ -119,6 +119,6 @@ Las líneas del log llevan `messageId` y `correlationId` en el MDC, igual que co
 ## 4. Diferencias con la cola real
 
 - **Sin reentrega.** Una falla que la cola reentregaría se devuelve como `500`. Envía el mensaje de nuevo, con un `attempt` mayor si quieres imitar un reintento; en el último intento (`attempt` igual a `app.worker.max-delivery-attempts`) el mensaje se desvía en lugar de fallar.
-- **Sin límite de concurrencia.** Cada petición corre en un hilo worker de Quarkus, fuera del semáforo de `app.worker.concurrency`. Usa el consumer real para pruebas de carga ([load-testing.es.md](load-testing.es.md)).
+- **Sin límite de concurrencia.** Cada petición corre en un hilo worker de Quarkus, fuera del semáforo de `app.azure.storage.queues.queue01.consumer.concurrency`. Usa el consumer real para pruebas de carga ([load-testing.es.md](load-testing.es.md)).
 - **Síncrono.** La respuesta espera todo el flujo, así que su tiempo es el tiempo del flujo.
 - **No se guarda nada en `queue02`.** El texto original desviado no se conserva en ningún lugar: el log muestra solo su longitud, porque el texto puede contener datos sensibles. Usa Azurite ([local-azurite.es.md](local-azurite.es.md)) para ver qué llega a `queue02`.

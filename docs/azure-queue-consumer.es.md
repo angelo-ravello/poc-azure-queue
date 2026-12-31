@@ -2,7 +2,7 @@
 
 > Versión en inglés: [azure-queue-consumer.md](azure-queue-consumer.md)
 
-`AzureQueueConsumer` (`src/main/java/pe/aravello/infrastructure/messaging/azure/AzureQueueConsumer.java`) es el daemon que lee `queue01` y entrega cada mensaje al caso de uso. Este documento explica su diseño, recorre el código, lista los casos que cubre y expone sus compromisos (trade-offs) con honestidad.
+`AzureQueueConsumer` (`src/main/java/pe/aravello/infrastructure/messaging/azure/consumer/AzureQueueConsumer.java`) es la clase base del daemon que lee una cola de Azure y entrega cada mensaje a `process(MessageContext)`. Hoy `Queue01Consumer` (`messaging/azure/queue01/`) la extiende, lee `queue01` y delega en el caso de uso; agregar otra cola consumida es agregar otra subclase pequeña, sin copiar este código. Su ajuste vive junto a la cola, en `app.azure.storage.queues.queue01.consumer.*` (mismas variables de entorno `WORKER_*`). Este documento explica su diseño, recorre el código, lista los casos que cubre y expone sus compromisos (trade-offs) con honestidad.
 
 Ningún consumidor de colas es "el mejor" en abstracto. Este es el que mejor se ajusta a las restricciones de este proyecto:
 
@@ -43,8 +43,8 @@ StartupEvent ──► queue01-poller (1 platform thread)    queue01-worker-N (f
 ```
 
 - **Un solo poller** habla con Azure para obtener mensajes. Un único consumidor de la cola mantiene bajo el número de llamadas de recepción y hace simple la contabilidad de permisos.
-- **Un hilo worker por mensaje** ejecuta todo el flujo: caso de uso, llamada REST, envío a Kafka, eliminación. Los workers salen de un pool fijo de `app.worker.concurrency` hilos de plataforma. El semáforo nunca deja entrar más mensajes que hilos tiene el pool, así que la cola del pool queda vacía y ningún mensaje espera oculto en memoria.
-- **Un semáforo es el único control de concurrencia.** Sus permisos son los espacios de procesamiento del pod (`app.worker.concurrency`, por defecto 16).
+- **Un hilo worker por mensaje** ejecuta todo el flujo: caso de uso, llamada REST, envío a Kafka, eliminación. Los workers salen de un pool fijo de `app.azure.storage.queues.queue01.consumer.concurrency` hilos de plataforma. El semáforo nunca deja entrar más mensajes que hilos tiene el pool, así que la cola del pool queda vacía y ningún mensaje espera oculto en memoria.
+- **Un semáforo es el único control de concurrencia.** Sus permisos son los espacios de procesamiento del pod (`app.azure.storage.queues.queue01.consumer.concurrency`, por defecto 16).
 
 ## 3. Recorrido por el código
 
@@ -53,15 +53,15 @@ StartupEvent ──► queue01-poller (1 platform thread)    queue01-worker-N (f
 ```java
 void onStart(@Observes StartupEvent event) {
     permits = new Semaphore(config.concurrency());
-    workers = Executors.newFixedThreadPool(config.concurrency(), Thread.ofPlatform().name("queue01-worker-", 0).factory());
+    workers = Executors.newFixedThreadPool(config.concurrency(), Thread.ofPlatform().name(queueClient.name() + "-worker-", 0).factory());
     running.set(true);
-    poller = Thread.ofPlatform().name("queue01-poller").start(this::pollLoop);
+    poller = Thread.ofPlatform().name(queueClient.name() + "-poller").start(this::pollLoop);
 }
 ```
 
-- Observar `StartupEvent` inicia el daemon en cuanto Quarkus está listo, sin disparador HTTP ni scheduler.
+- Los observers viven en la clase base y el bean de la subclase los hereda: ArC los registra para `Queue01Consumer`. Observar `StartupEvent` inicia el daemon en cuanto Quarkus está listo, sin disparador HTTP ni scheduler.
 - Los recursos se crean aquí, no en el constructor. El inicio y la detención viven en eventos de ciclo de vida equivalentes (`StartupEvent`, `ShutdownEvent`), y el constructor solo recibe dependencias. Eso mantiene el bean libre de efectos secundarios al crearse y permite que las pruebas lo construyan sin iniciar hilos.
-- Los hilos con nombre (`queue01-poller`, `queue01-worker-N`) aparecen en los logs y en los thread dumps, lo que facilita mucho depurar en producción.
+- Los hilos con nombre, derivados del nombre de la cola (`queue01-poller`, `queue01-worker-N`), aparecen en los logs y en los thread dumps, lo que facilita mucho depurar en producción.
 
 ### 3.2 El ciclo de polling: `pollLoop`
 
@@ -110,14 +110,14 @@ return extra + 1;
 - Después toma tantos permisos adicionales como estén libres en ese momento, hasta el tamaño del lote. Nunca espera a completar un lote, porque esperar dejaría espacios libres sin usar.
 - `wanted` respeta tres límites a la vez: el tamaño de lote configurado, el máximo de 32 de Azure y la concurrencia del pod.
 
-### 3.4 Procesar un mensaje: `handle` y `process`
+### 3.4 Procesar un mensaje: `handle` y `deliver`
 
 ```java
 private void handle(QueueMessageItem message) {
     try {
         MessageContext context = toContext(message);
         try (var ignored = MessageLogContext.open(context)) {
-            process(message, context);
+            deliver(message, context);
         }
     } catch (RuntimeException e) {
         log.errorf(e, "Cannot read message %s; it will be redelivered", message.getMessageId());
@@ -126,10 +126,10 @@ private void handle(QueueMessageItem message) {
     }
 }
 
-private void process(QueueMessageItem message, MessageContext context) {
+private void deliver(QueueMessageItem message, MessageContext context) {
     try {
-        // Returning normally means processed or diverted to queue02: either way it is done.
-        processMessageUseCase.process(context);
+        // Returning normally means the message is done (for example processed or diverted to queue02).
+        process(context);   // abstract hook; Queue01Consumer calls the use case
         delete(message);
     } catch (RuntimeException e) {
         log.errorf(e, "Processing failed on attempt %d; message will be redelivered", context.attempt());
@@ -141,12 +141,12 @@ Cada capa tiene una sola responsabilidad:
 
 1. **`toContext`** convierte el `QueueMessageItem` de Azure en el record de dominio `MessageContext`. Desde este punto, la capa de aplicación nunca ve un tipo de Azure. `correlationId` es el id del mensaje, porque se mantiene igual entre reintentos y réplicas.
 2. **`MessageLogContext.open`** vincula `messageId` y `correlationId` al MDC. Cada línea de log de este mensaje, incluidas las del caso de uso, el adaptador REST y el publicador, lleva el id.
-3. **`process`** llama al caso de uso y elimina el mensaje cuando este retorna. La política de reintentos y de mensajes poison no está aquí: vive en el caso de uso (ver 3.5).
+3. **`deliver`** llama al hook `process(context)` (en `Queue01Consumer`, el caso de uso) y elimina el mensaje cuando este retorna. La política de reintentos y de mensajes poison no está aquí: vive en el caso de uso (ver 3.5).
 4. **`finally { permits.release(); }`** libera el espacio pase lo que pase.
 
 Los dos bloques `try` anidados son deliberados:
 
-- Un `try`-with-resources cierra su recurso **antes** de ejecutar su propio `catch`. Si la falla se capturara al mismo nivel que el MDC, el log de error se escribiría con el MDC ya limpiado, y la línea de log más importante no tendría `messageId`. Capturar dentro de `process` mantiene el log de error dentro del alcance del MDC.
+- Un `try`-with-resources cierra su recurso **antes** de ejecutar su propio `catch`. Si la falla se capturara al mismo nivel que el MDC, el log de error se escribiría con el MDC ya limpiado, y la línea de log más importante no tendría `messageId`. Capturar dentro de `deliver` mantiene el log de error dentro del alcance del MDC.
 - El `catch` externo cubre un mensaje que no se puede mapear (por ejemplo, uno sin cuerpo). Sin él, el permiso se filtraría y el pod perdería un espacio de procesamiento para siempre.
 
 **Ante una falla, a propósito no se hace nada.** El mensaje no se elimina ni se actualiza. Su visibility timeout expira, Azure lo vuelve a hacer visible con `dequeueCount + 1`, y cualquier réplica lo reintenta. Reintentar no cuesta código ni llamadas adicionales a Azure.
@@ -196,7 +196,7 @@ Los tres pasos comparten un solo plazo (`shutdownGracePeriod`, 20 s por defecto)
 
 ### 3.7 Sondas de salud: `status`
 
-El poller registra cada poll terminado, y `status()` devuelve una instantánea `PollerStatus` para dos checks de MicroProfile Health en `infrastructure/health`:
+El poller registra cada poll terminado, y `status()` devuelve una instantánea `PollerStatus` para dos checks de MicroProfile Health en `messaging/azure/health`. Cada check recibe todos los consumidores (`@All List<AzureQueueConsumer>`), cubre cada cola y publica sus datos con el prefijo del nombre de la cola (`queue01.running`); el timeout de stall sale de las propiedades de cada consumidor:
 
 ```java
 recordPoll(true);    // after a receive returns, even with no messages
@@ -205,8 +205,8 @@ recordPoll(false);   // after a receive throws
 
 | Sonda | Endpoint | Falla cuando | Por qué |
 |---|---|---|---|
-| Liveness (`queue01-poller`) | `/q/health/live` | El hilo del poller murió, o no terminó un poll dentro de `app.worker.poller-stall-timeout` (5 min por defecto) | Solo un reinicio arregla un poller muerto o colgado |
-| Readiness (`queue01-consumer`) | `/q/health/ready` | El consumidor no está en ejecución, o su última recepción falló | Controla los despliegues graduales: una versión con una cadena de conexión o un nombre de cola incorrectos nunca queda lista, así que el despliegue se detiene antes de reemplazar los pods anteriores |
+| Liveness (`queue-poller`) | `/q/health/live` | El hilo del poller murió, o no terminó un poll dentro de `app.azure.storage.queues.queue01.consumer.poller-stall-timeout` (5 min por defecto) | Solo un reinicio arregla un poller muerto o colgado |
+| Readiness (`queue-consumer`) | `/q/health/ready` | El consumidor no está en ejecución, o su última recepción falló | Controla los despliegues graduales: una versión con una cadena de conexión o un nombre de cola incorrectos nunca queda lista, así que el despliegue se detiene antes de reemplazar los pods anteriores |
 
 La decisión clave: **los errores de recepción nunca hacen fallar el liveness.** Si Azure se cae, todas las réplicas fallan al mismo tiempo, y reiniciarlas no trae Azure de vuelta; solo agrega ciclos de reinicio y arranques en frío. El poller ya espera y reintenta, así que la caída se refleja en el readiness. Esto se verificó deteniendo Azurite: el readiness pasó a `DOWN`, el liveness siguió en `UP`, y ambos volvieron a `UP` cuando Azurite regresó.
 
@@ -218,7 +218,7 @@ El worker no expone ninguna API HTTP, así que `quarkus.http.host-enabled=false`
 
 ## 4. Casos cubiertos
 
-Cada caso está verificado en `AzureQueueConsumerTest` (20 pruebas) y `QueueConsumerHealthCheckTest`, con 100% de cobertura de instrucciones, líneas, ramas y métodos.
+Cada caso está verificado en `AzureQueueConsumerTest` (22 pruebas, sobre una subclase mínima de la base), `Queue01ConsumerTest` y `AzureQueueHealthCheckTest`, con 100% de cobertura de instrucciones, líneas, ramas y métodos.
 
 | Caso | Comportamiento | Prueba |
 |---|---|---|
@@ -242,7 +242,7 @@ Cada caso está verificado en `AzureQueueConsumerTest` (20 pruebas) y `QueueCons
 | Estado después de un poll | En ejecución, poller vivo, poll reciente, recepción exitosa | `statusReportsSuccessfulPoll` |
 | Estado después de una recepción fallida | Poller vivo, recepción fallida | `statusReportsFailedReceiveAsAPollThatDidNotReachTheQueue` |
 | Muere el hilo del poller | Se reporta como no vivo | `statusReportsDeadPoller` |
-| Reglas de liveness y readiness | Cada combinación de la tabla de 3.7 | `QueueConsumerHealthCheckTest` |
+| Reglas de liveness y readiness | Cada combinación de la tabla de 3.7 | `AzureQueueHealthCheckTest` |
 
 ## 5. Ventajas
 

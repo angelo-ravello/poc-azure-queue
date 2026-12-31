@@ -2,7 +2,7 @@
 
 > Spanish version: [azure-queue-consumer.es.md](azure-queue-consumer.es.md)
 
-`AzureQueueConsumer` (`src/main/java/pe/aravello/infrastructure/messaging/azure/AzureQueueConsumer.java`) is the daemon that reads `queue01` and hands each message to the use case. This document explains its design, walks through the code, lists the cases it covers, and states its trade-offs honestly.
+`AzureQueueConsumer` (`src/main/java/pe/aravello/infrastructure/messaging/azure/consumer/AzureQueueConsumer.java`) is the base class of the daemon that reads one Azure queue and hands each message to `process(MessageContext)`. Today `Queue01Consumer` (`messaging/azure/queue01/`) extends it, reads `queue01` and delegates to the use case; consuming another queue means adding another small subclass, not copying this code. Its tuning lives next to the queue, in `app.azure.storage.queues.queue01.consumer.*` (same `WORKER_*` environment variables). This document explains its design, walks through the code, lists the cases it covers, and states its trade-offs honestly.
 
 No queue consumer is "the best" in the abstract. This one is the best fit for the constraints of this project:
 
@@ -43,8 +43,8 @@ StartupEvent ──► queue01-poller (1 platform thread)    queue01-worker-N (f
 ```
 
 - **One poller** talks to Azure to fetch messages. A single fetcher keeps the number of receive calls low and makes permit accounting simple.
-- **One worker thread per message** runs the whole flow: use case, REST call, Kafka send, delete. Workers come from a fixed pool of `app.worker.concurrency` platform threads. The semaphore never lets more messages in than the pool has threads, so the pool's queue stays empty and no message waits hidden in memory.
-- **A semaphore is the only concurrency control.** Its permits are the processing slots of the pod (`app.worker.concurrency`, default 16).
+- **One worker thread per message** runs the whole flow: use case, REST call, Kafka send, delete. Workers come from a fixed pool of `app.azure.storage.queues.queue01.consumer.concurrency` platform threads. The semaphore never lets more messages in than the pool has threads, so the pool's queue stays empty and no message waits hidden in memory.
+- **A semaphore is the only concurrency control.** Its permits are the processing slots of the pod (`app.azure.storage.queues.queue01.consumer.concurrency`, default 16).
 
 ## 3. Code walkthrough
 
@@ -53,15 +53,15 @@ StartupEvent ──► queue01-poller (1 platform thread)    queue01-worker-N (f
 ```java
 void onStart(@Observes StartupEvent event) {
     permits = new Semaphore(config.concurrency());
-    workers = Executors.newFixedThreadPool(config.concurrency(), Thread.ofPlatform().name("queue01-worker-", 0).factory());
+    workers = Executors.newFixedThreadPool(config.concurrency(), Thread.ofPlatform().name(queueClient.name() + "-worker-", 0).factory());
     running.set(true);
-    poller = Thread.ofPlatform().name("queue01-poller").start(this::pollLoop);
+    poller = Thread.ofPlatform().name(queueClient.name() + "-poller").start(this::pollLoop);
 }
 ```
 
-- Observing `StartupEvent` starts the daemon as soon as Quarkus is ready, with no HTTP trigger and no scheduler.
+- The observers live in the base class and the subclass bean inherits them: ArC registers them for `Queue01Consumer`. Observing `StartupEvent` starts the daemon as soon as Quarkus is ready, with no HTTP trigger and no scheduler.
 - Resources are created here, not in the constructor. Start and stop live in matching lifecycle events (`StartupEvent`, `ShutdownEvent`), and the constructor only receives dependencies. That keeps the bean free of side effects at creation and lets tests construct it without starting threads.
-- Named threads (`queue01-poller`, `queue01-worker-N`) appear in logs and thread dumps, which makes production debugging much easier.
+- Named threads, derived from the queue name (`queue01-poller`, `queue01-worker-N`), appear in logs and thread dumps, which makes production debugging much easier.
 
 ### 3.2 The poll loop: `pollLoop`
 
@@ -110,14 +110,14 @@ return extra + 1;
 - After that it takes as many extra permits as are free right now, up to the batch size. It never waits for a full batch, because waiting would leave free slots idle.
 - `wanted` honors three limits at once: the configured batch size, Azure's maximum of 32, and the pod's concurrency.
 
-### 3.4 Processing one message: `handle` and `process`
+### 3.4 Processing one message: `handle` and `deliver`
 
 ```java
 private void handle(QueueMessageItem message) {
     try {
         MessageContext context = toContext(message);
         try (var ignored = MessageLogContext.open(context)) {
-            process(message, context);
+            deliver(message, context);
         }
     } catch (RuntimeException e) {
         log.errorf(e, "Cannot read message %s; it will be redelivered", message.getMessageId());
@@ -126,10 +126,10 @@ private void handle(QueueMessageItem message) {
     }
 }
 
-private void process(QueueMessageItem message, MessageContext context) {
+private void deliver(QueueMessageItem message, MessageContext context) {
     try {
-        // Returning normally means processed or diverted to queue02: either way it is done.
-        processMessageUseCase.process(context);
+        // Returning normally means the message is done (for example processed or diverted to queue02).
+        process(context);   // abstract hook; Queue01Consumer calls the use case
         delete(message);
     } catch (RuntimeException e) {
         log.errorf(e, "Processing failed on attempt %d; message will be redelivered", context.attempt());
@@ -141,12 +141,12 @@ Each layer has one job:
 
 1. **`toContext`** turns the Azure `QueueMessageItem` into the domain record `MessageContext`. From this point on, the application layer never sees an Azure type. `correlationId` is the message id, because it stays the same across retries and replicas.
 2. **`MessageLogContext.open`** binds `messageId` and `correlationId` to the MDC. Every log line of this message, including those from the use case, the REST adapter and the publisher, carries the id.
-3. **`process`** calls the use case and deletes the message when it returns. The retry and poison policy is not here: it lives in the use case (see 3.5).
+3. **`deliver`** calls the `process(context)` hook (in `Queue01Consumer`, the use case) and deletes the message when it returns. The retry and poison policy is not here: it lives in the use case (see 3.5).
 4. **`finally { permits.release(); }`** frees the slot whatever happens.
 
 The two nested `try` blocks are deliberate:
 
-- A `try`-with-resources closes its resource **before** its own `catch` runs. If the failure were caught at the same level as the MDC, the error log would be written with the MDC already cleared, so the most important log line would have no `messageId`. Catching inside `process` keeps the error log within the MDC scope.
+- A `try`-with-resources closes its resource **before** its own `catch` runs. If the failure were caught at the same level as the MDC, the error log would be written with the MDC already cleared, so the most important log line would have no `messageId`. Catching inside `deliver` keeps the error log within the MDC scope.
 - The outer `catch` covers a message that cannot be mapped (for example, one without a body). Without it, the permit would leak and the pod would lose a processing slot for good.
 
 **On failure, nothing is done on purpose.** The message is neither deleted nor updated. Its visibility timeout expires, Azure makes it visible again with `dequeueCount + 1`, and any replica retries it. Retrying costs no code and no extra Azure calls.
@@ -196,7 +196,7 @@ All three steps share one deadline (`shutdownGracePeriod`, default 20 s). Kubern
 
 ### 3.7 Health probes: `status`
 
-The poller records every finished poll, and `status()` returns a `PollerStatus` snapshot for two MicroProfile Health checks in `infrastructure/health`:
+The poller records every finished poll, and `status()` returns a `PollerStatus` snapshot for two MicroProfile Health checks in `messaging/azure/health`. Each check receives every consumer (`@All List<AzureQueueConsumer>`), covers each queue and publishes its data prefixed with the queue name (`queue01.running`); the stall timeout comes from each consumer's own properties:
 
 ```java
 recordPoll(true);    // after a receive returns, even with no messages
@@ -205,8 +205,8 @@ recordPoll(false);   // after a receive throws
 
 | Probe | Endpoint | Fails when | Why |
 |---|---|---|---|
-| Liveness (`queue01-poller`) | `/q/health/live` | The poller thread died, or it has not finished a poll within `app.worker.poller-stall-timeout` (default 5 min) | Only a restart fixes a dead or hung poller |
-| Readiness (`queue01-consumer`) | `/q/health/ready` | The consumer is not running, or its latest receive failed | Gates rolling updates: a release with a wrong connection string or queue name never becomes ready, so the rollout stops before old pods are replaced |
+| Liveness (`queue-poller`) | `/q/health/live` | The poller thread died, or it has not finished a poll within `app.azure.storage.queues.queue01.consumer.poller-stall-timeout` (default 5 min) | Only a restart fixes a dead or hung poller |
+| Readiness (`queue-consumer`) | `/q/health/ready` | The consumer is not running, or its latest receive failed | Gates rolling updates: a release with a wrong connection string or queue name never becomes ready, so the rollout stops before old pods are replaced |
 
 The key decision: **receive errors never fail liveness.** If Azure is down, every replica fails at the same time, and restarting them does not bring Azure back; it only adds restart loops and cold starts. The poller already backs off and retries, so the outage shows up in readiness instead. This was verified by stopping Azurite: readiness went `DOWN`, liveness stayed `UP`, and both were `UP` again after Azurite came back.
 
@@ -218,7 +218,7 @@ The worker serves no HTTP API, so `quarkus.http.host-enabled=false` keeps the ma
 
 ## 4. Cases covered
 
-Each case is verified in `AzureQueueConsumerTest` (20 tests) and `QueueConsumerHealthCheckTest`, with 100% instruction, line, branch and method coverage.
+Each case is verified in `AzureQueueConsumerTest` (22 tests, against a minimal subclass of the base), `Queue01ConsumerTest` and `AzureQueueHealthCheckTest`, with 100% instruction, line, branch and method coverage.
 
 | Case | Behavior | Test |
 |---|---|---|
@@ -242,7 +242,7 @@ Each case is verified in `AzureQueueConsumerTest` (20 tests) and `QueueConsumerH
 | Status after a poll | Running, poller alive, recent poll, receive succeeded | `statusReportsSuccessfulPoll` |
 | Status after a failed receive | Poller alive, receive failed | `statusReportsFailedReceiveAsAPollThatDidNotReachTheQueue` |
 | Poller thread dies | Reported as not alive | `statusReportsDeadPoller` |
-| Liveness and readiness rules | Each combination of the table in 3.7 | `QueueConsumerHealthCheckTest` |
+| Liveness and readiness rules | Each combination of the table in 3.7 | `AzureQueueHealthCheckTest` |
 
 ## 5. Advantages
 

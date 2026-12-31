@@ -8,9 +8,9 @@ The `mock-queue` profile replaces both queues with an HTTP endpoint. You send th
 
 | Piece                                                       | Default             | With `mock-queue`                                                  |
 | ----------------------------------------------------------- | ------------------- | ------------------------------------------------------------------ |
-| `AzureQueueConsumer` (polls `queue01`)                      | On                  | Not built                                                          |
-| Health checks `queue01-poller` and `queue01-consumer`       | On                  | Not built (only `api-procesor-token` remains)                      |
-| `queue02` (failed-message) publisher                        | `AzureQueueFailedMessagePublisher` | `MockQueueFailedMessagePublisher`: logs only the length of the original text, stores nothing |
+| `Queue01Consumer` (polls `queue01`)                      | On                  | Not built                                                          |
+| Health checks `queue-poller` and `queue-consumer`       | On                  | Not built (only `api-procesor-token` remains)                      |
+| `queue02` (failed-message) publisher                        | `Queue02FailedMessagePublisher` | `MockQueueFailedMessagePublisher`: logs only the length of the original text, stores nothing |
 | Main HTTP server                                            | Off                 | On, port `8090`, with `POST /mock-queue/queue01/messages`          |
 | `ProcessMessageUseCase`, API Procesor client, Kafka mock    | Same                | Same                                                               |
 
@@ -119,6 +119,6 @@ The log lines carry `messageId` and `correlationId` in the MDC, as with a queued
 ## 4. Differences from the real queue
 
 - **No redelivery.** A failure that the queue would redeliver is returned as `500`. Send the message again, with a higher `attempt` if you want to imitate a retry; on the last attempt (`attempt` equal to `app.worker.max-delivery-attempts`) the message is diverted instead.
-- **No concurrency cap.** Each request runs on a Quarkus worker thread, outside the `app.worker.concurrency` semaphore. Use the real consumer for load tests ([load-testing.md](load-testing.md)).
+- **No concurrency cap.** Each request runs on a Quarkus worker thread, outside the `app.azure.storage.queues.queue01.consumer.concurrency` semaphore. Use the real consumer for load tests ([load-testing.md](load-testing.md)).
 - **Synchronous.** The response waits for the whole flow, so its time is the flow's time.
 - **Nothing is stored in `queue02`.** The diverted original text is not kept anywhere: the log shows only its length, because the text may hold sensitive data. Use Azurite ([local-azurite.md](local-azurite.md)) to see what lands in `queue02`.
