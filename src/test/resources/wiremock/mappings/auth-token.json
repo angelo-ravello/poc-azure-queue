@@ -2,7 +2,10 @@
   "request": {
     "method": "POST",
     "urlPath": "/oauth2/token",
-    "queryParameters": {
+    "headers": {
+      "Content-Type": { "contains": "application/x-www-form-urlencoded" }
+    },
+    "formParameters": {
       "grant_type": { "equalTo": "client_credentials" },
       "client_id": { "equalTo": "local-client" },
       "client_secret": { "equalTo": "local-secret" },
