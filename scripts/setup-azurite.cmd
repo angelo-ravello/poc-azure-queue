@@ -8,7 +8,19 @@ rem See docs/local-azurite.md.
 rem
 rem Usage:   cd \path\for\azurite && \path\to\setup-azurite.cmd [queue ...]
 rem Example: cd %USERPROFILE%\tools && D:\repo\scripts\setup-azurite.cmd queue01 queue02
-setlocal EnableExtensions EnableDelayedExpansion
+rem The current folder and the arguments are read before delayed expansion is on, which would
+rem drop a ! from them.
+setlocal EnableExtensions DisableDelayedExpansion
+set "START_DIR=%CD%"
+set "ARGS=%*"
+rem npm.cmd and the Azurite launcher are batch files that drop a ! from their arguments, so npm
+rem would install somewhere else. Refuse such a folder before anything is touched.
+set "NO_BANG=%START_DIR:!=%"
+if not "%NO_BANG%"=="%START_DIR%" (
+    echo ERROR: the current folder contains "!", which npm cannot handle. Run the script from another folder. 1>&2
+    exit /b 1
+)
+setlocal EnableDelayedExpansion
 
 rem ---------------------------------------------------------------------------------------------
 rem Settings. Leave NODE_DIR / AZ_CLI_DIR empty to search the user PATH, or set them (here or in the
@@ -18,7 +30,7 @@ if not defined NODE_DIR set "NODE_DIR="
 if not defined AZ_CLI_DIR set "AZ_CLI_DIR="
 rem Queues to create (space-separated list). Arguments replace it.
 set "QUEUES=queue01 queue02"
-if not "%~1"=="" set "QUEUES=%*"
+if defined ARGS set "QUEUES=!ARGS!"
 set "AZURITE_VERSION=3.38.0"
 set "QUEUE_PORT=10001"
 rem Public development account of Azurite: it only works against the emulator.
@@ -28,7 +40,7 @@ set "CONNECTION_STRING=DefaultEndpointsProtocol=http;AccountName=devstoreaccount
 rem Installation folder: azurite\ in the current folder, the only place the script deletes
 rem anything (everything in it but bk). A marker file tells a folder made by this script from an
 rem unrelated "azurite" folder (a clone of the Azurite sources, say), which is never touched.
-set "AZURITE_HOME=%CD%"
+set "AZURITE_HOME=!START_DIR!"
 if "!AZURITE_HOME:~-1!"=="\" set "AZURITE_HOME=!AZURITE_HOME:~0,-1!"
 set "AZURITE_HOME=!AZURITE_HOME!\azurite"
 set "MARKER=!AZURITE_HOME!\.setup-azurite"
@@ -84,17 +96,24 @@ if exist "!AZURITE_HOME!\logs\*" (
     )
     echo Previous logs moved to !AZURITE_HOME!\bk\!STAMP!
 )
-if exist "!AZURITE_HOME!\" (
-    for /d %%D in ("!AZURITE_HOME!\*") do if /i not "%%~nxD"=="bk" rmdir /s /q "%%~D"
-    del /q /f /a "!AZURITE_HOME!\*" 2>nul
-    for /f "delims=" %%E in ('dir /b /a "!AZURITE_HOME!" 2^>nul') do if /i not "%%E"=="bk" (
-        echo ERROR: could not delete !AZURITE_HOME!\%%E; is a file in use? 1>&2
-        exit /b 1
-    )
-) else (
-    mkdir "!AZURITE_HOME!"
+if not exist "!AZURITE_HOME!\" mkdir "!AZURITE_HOME!" 2>nul
+if not exist "!AZURITE_HOME!\" (
+    echo ERROR: cannot create the folder !AZURITE_HOME!. 1>&2
+    exit /b 1
 )
-type nul > "!MARKER!"
+rem The marker is written first and never deleted, so a run that stops halfway (a file in use)
+rem still leaves a folder the next run accepts.
+type nul > "!MARKER!" 2>nul
+if not exist "!MARKER!" (
+    echo ERROR: cannot write !MARKER!. 1>&2
+    exit /b 1
+)
+for /d %%D in ("!AZURITE_HOME!\*") do if /i not "%%~nxD"=="bk" rmdir /s /q "%%~D"
+for /f "delims=" %%F in ('dir /b /a-d "!AZURITE_HOME!" 2^>nul') do if /i not "%%F"==".setup-azurite" del /q /f /a "!AZURITE_HOME!\%%F"
+for /f "delims=" %%E in ('dir /b /a "!AZURITE_HOME!" 2^>nul') do if /i not "%%E"=="bk" if /i not "%%E"==".setup-azurite" (
+    echo ERROR: could not delete !AZURITE_HOME!\%%E; is a file in use? 1>&2
+    exit /b 1
+)
 
 rem --- 4. Install Azurite ---------------------------------------------------------------------
 echo Installing Azurite !AZURITE_VERSION! in !AZURITE_HOME! ...
