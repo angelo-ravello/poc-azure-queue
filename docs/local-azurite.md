@@ -95,19 +95,28 @@ Azurite is installed once per computer, outside the repository, in `.azurite` un
 
 ### Shortcut: setup script (cmd)
 
-`scripts\setup-azurite.cmd` runs steps 1 to 3 in one go and prints the variables for Quarkus. From the repository root, in cmd:
+`scripts\setup-azurite.cmd` does steps 1 to 3 from scratch on every run and prints the variables for Quarkus. From the repository root, in cmd:
 
 ```bat
 scripts\setup-azurite.cmd
 ```
 
-What it does:
+**Every run is a clean install: it deletes the queues and messages of the previous run.** What it does:
 
 1. Finds Node.js and the Azure CLI. It uses `NODE_DIR` and `AZ_CLI_DIR` when they are set (the folders that hold `node.exe` and `az.cmd`); otherwise it searches only the **user** PATH, not the system one. If a tool is not found, it stops with an error.
-2. Installs Azurite 3.38.0 in `%USERPROFILE%\.azurite`, unless it is already there.
-3. Starts the queue service in a new window, unless something already listens on port 10001. Close that window, or press `Ctrl+C` in it, to stop Azurite.
-4. Creates the queues, `queue01` and `queue02` by default. An existing queue is left as it is.
-5. Prints the `set` commands for `QUEUE01_NAME`, `QUEUE01_CONNECTION_STRING` and the rest, ready to paste into the terminal that starts the application, plus `AZURE_STORAGE_CONNECTION_STRING` for the Azure CLI.
+2. Stops the Azurite that runs from `%USERPROFILE%\.azurite` (only `node.exe` processes whose command line contains that folder). If another program still listens on port 10001, it stops with an error and deletes nothing.
+3. Moves the previous logs to `%USERPROFILE%\.azurite\bk\<date-time>\` and deletes everything else in the folder: installation, `data` and `logs`.
+4. Installs Azurite 3.38.0 again (about 30 seconds) and starts the queue service in a new window, with its debug log in `%USERPROFILE%\.azurite\logs\azurite-debug.log`. Close that window, or press `Ctrl+C` in it, to stop Azurite.
+5. Creates the queues, `queue01` and `queue02` by default.
+6. Prints the `set` commands for `QUEUE01_NAME`, `QUEUE01_CONNECTION_STRING` and the rest, ready to paste into the terminal that starts the application, plus `AZURE_STORAGE_CONNECTION_STRING` for the Azure CLI.
+
+```
+%USERPROFILE%\.azurite\
+├── bk\20261231-154538\azurite-debug.log   Logs of earlier runs (kept; delete them by hand)
+├── logs\azurite-debug.log                  Log of the current run
+├── data\                                   Queues and messages of the current run
+└── node_modules\                           Azurite
+```
 
 Pass other queue names as arguments, and the tool folders as variables when they are not in the user PATH (no space before `&&`):
 
@@ -116,7 +125,7 @@ scripts\setup-azurite.cmd queue01 queue02 queue03
 set "AZ_CLI_DIR=C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin"&& scripts\setup-azurite.cmd
 ```
 
-The Azure CLI MSI installs into `Program Files` and adds itself to the **system** PATH, so the script does not find it there: set `AZ_CLI_DIR`, or use the Azure CLI ZIP in a user folder. `AZURITE_HOME` and `QUEUE_PORT` can be set the same way.
+The Azure CLI MSI installs into `Program Files` and adds itself to the **system** PATH, so the script does not find it there: set `AZ_CLI_DIR`, or use the Azure CLI ZIP in a user folder. `AZURITE_HOME` and `QUEUE_PORT` can be set the same way. `AZURITE_HOME` must be a folder used only for Azurite, since the script empties it; it refuses a drive root or the user folder itself.
 
 ### 1. Install Azurite into your user folder
 
