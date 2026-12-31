@@ -16,7 +16,7 @@ public interface AuthServerProperties {
 
     String clientSecret();
 
-    /** Scope requested with the token, sent as the {@code scope} query parameter. */
+    /** Scope requested with the token, sent as the {@code scope} form parameter. */
     String scope();
 
     /**
