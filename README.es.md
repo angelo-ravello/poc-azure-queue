@@ -39,7 +39,7 @@ Ninguno necesita permisos de administrador: Node.js y Azure CLI tienen paquetes 
 
 Guía completa, opciones y solución de problemas: [docs/local-azurite.es.md](docs/local-azurite.es.md). Los comandos de abajo son para cmd; la guía también muestra las versiones para Git Bash y PowerShell.
 
-**1. Instala e inicia Azurite** en `.azurite` dentro de tu carpeta de usuario, fuera del repositorio (bórrala para empezar de cero). `scripts\setup-azurite.cmd` hace los pasos 1 y 2 desde cero (una instalación limpia que borra las colas anteriores) e imprime las variables para la aplicación ([detalles](docs/local-azurite.es.md#atajo-script-de-configuración-cmd)):
+**1. Instala e inicia Azurite** en `.azurite` dentro de tu carpeta de usuario, fuera del repositorio (bórrala para empezar de cero). `scripts\setup-azurite.cmd`, ejecutado desde cualquier carpeta, hace los pasos 1 y 2 desde cero en una carpeta `azurite` dentro de ella (una instalación limpia que borra las colas anteriores) e imprime las variables para la aplicación ([detalles](docs/local-azurite.es.md#atajo-script-de-configuración-cmd)):
 
 ```bat
 npm install --prefix "%USERPROFILE%\.azurite" azurite@3.38.0

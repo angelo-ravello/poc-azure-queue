@@ -95,23 +95,26 @@ Azurite is installed once per computer, outside the repository, in `.azurite` un
 
 ### Shortcut: setup script (cmd)
 
-`scripts\setup-azurite.cmd` does steps 1 to 3 from scratch on every run and prints the variables for Quarkus. From the repository root, in cmd:
+`scripts\setup-azurite.cmd` installs Azurite in a new `azurite` folder **inside the folder you run it from**, starts it, creates the queues and prints the variables for Quarkus. Run it from a folder outside the repository, calling it by its full path:
 
 ```bat
-scripts\setup-azurite.cmd
+cd /d %USERPROFILE%\tools
+C:\repos\poc-azure-queue\scripts\setup-azurite.cmd
 ```
 
 **Every run is a clean install: it deletes the queues and messages of the previous run.** What it does:
 
-1. Finds Node.js and the Azure CLI. It uses `NODE_DIR` and `AZ_CLI_DIR` when they are set (the folders that hold `node.exe` and `az.cmd`); otherwise it searches only the **user** PATH, not the system one. If a tool is not found, it stops with an error.
-2. Checks that no Azurite is running from `%USERPROFILE%\.azurite` and that port 10001 is free. Otherwise it stops with an error and changes nothing: close the Azurite window (or press `Ctrl+C` in it) and run the script again. The script never stops processes itself.
-3. Moves the previous logs to `%USERPROFILE%\.azurite\bk\<date-time>\` and deletes everything else in that folder, and only there: installation, `data` and `logs`.
-4. Installs Azurite 3.38.0 again (about 30 seconds) and starts the queue service in a new window, with its debug log in `%USERPROFILE%\.azurite\logs\azurite-debug.log`. Close that window, or press `Ctrl+C` in it, to stop Azurite.
-5. Creates the queues, `queue01` and `queue02` by default.
-6. Prints the `set` commands for `QUEUE01_NAME`, `QUEUE01_CONNECTION_STRING` and the rest, ready to paste into the terminal that starts the application, plus `AZURE_STORAGE_CONNECTION_STRING` for the Azure CLI.
+1. Checks the `azurite` folder of the current folder. If it exists, holds files and was not created by this script (it has no `.setup-azurite` marker), it stops with an error and leaves it untouched.
+2. Finds Node.js and the Azure CLI. It uses `NODE_DIR` and `AZ_CLI_DIR` when they are set (the folders that hold `node.exe` and `az.cmd`); otherwise it searches only the **user** PATH, not the system one. If a tool is not found, it stops with an error.
+3. Checks that no Azurite is running from that folder and that port 10001 is free. Otherwise it stops with an error and changes nothing: close the Azurite window (or press `Ctrl+C` in it) and run the script again. The script never stops processes itself.
+4. Moves the previous logs to `azurite\bk\<date-time>\` and deletes everything else in `azurite\`, and only there: installation, `data` and `logs`.
+5. Installs Azurite 3.38.0 again (about 30 seconds) and starts the queue service in a new window, with its debug log in `azurite\logs\azurite-debug.log`. Close that window, or press `Ctrl+C` in it, to stop Azurite.
+6. Creates the queues, `queue01` and `queue02` by default.
+7. Prints the `set` commands for `QUEUE01_NAME`, `QUEUE01_CONNECTION_STRING` and the rest, ready to paste into the terminal that starts the application, plus `AZURE_STORAGE_CONNECTION_STRING` for the Azure CLI.
 
 ```
-%USERPROFILE%\.azurite\
+<current folder>\azurite\
+├── .setup-azurite                          Marker: the folder was created by the script
 ├── bk\20261231-154538\azurite-debug.log   Logs of earlier runs (kept; delete them by hand)
 ├── logs\azurite-debug.log                  Log of the current run
 ├── data\                                   Queues and messages of the current run
@@ -121,11 +124,11 @@ scripts\setup-azurite.cmd
 Pass other queue names as arguments, and the tool folders as variables when they are not in the user PATH (no space before `&&`):
 
 ```bat
-scripts\setup-azurite.cmd queue01 queue02 queue03
-set "AZ_CLI_DIR=C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin"&& scripts\setup-azurite.cmd
+C:\repos\poc-azure-queue\scripts\setup-azurite.cmd queue01 queue02 queue03
+set "AZ_CLI_DIR=C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin"&& C:\repos\poc-azure-queue\scripts\setup-azurite.cmd
 ```
 
-The Azure CLI MSI installs into `Program Files` and adds itself to the **system** PATH, so the script does not find it there: set `AZ_CLI_DIR`, or use the Azure CLI ZIP in a user folder.
+The Azure CLI MSI installs into `Program Files` and adds itself to the **system** PATH, so the script does not find it there: set `AZ_CLI_DIR`, or use the Azure CLI ZIP in a user folder. If you run the script from the repository root, `azurite\` is git-ignored.
 
 ### 1. Install Azurite into your user folder
 
