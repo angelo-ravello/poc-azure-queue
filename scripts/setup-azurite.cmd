@@ -1,8 +1,9 @@
 @echo off
-rem Clean install of Azurite for local development, every run: stops the Azurite started from
-rem AZURITE_HOME, keeps its logs in AZURITE_HOME\bk, deletes everything else (installation and
-rem data), installs it again, starts the queue service, creates the queues and prints the
-rem connection settings for Quarkus. Needs no admin rights. See docs/local-azurite.md.
+rem Clean install of Azurite for local development, every run: keeps the previous logs in
+rem %USERPROFILE%\.azurite\bk, deletes everything else in that folder (installation and data),
+rem installs Azurite again, starts the queue service, creates the queues and prints the connection
+rem settings for Quarkus. If Azurite is already running it stops with an error and changes nothing.
+rem Needs no admin rights. See docs/local-azurite.md.
 rem
 rem Usage:   scripts\setup-azurite.cmd [queue ...]
 rem Example: scripts\setup-azurite.cmd queue01 queue02
@@ -11,7 +12,6 @@ setlocal EnableExtensions EnableDelayedExpansion
 rem ---------------------------------------------------------------------------------------------
 rem Settings. Leave NODE_DIR / AZ_CLI_DIR empty to search the user PATH, or set them (here or in the
 rem environment before calling the script) to the folder that holds node.exe / az.cmd.
-rem AZURITE_HOME and QUEUE_PORT can also be set in the environment.
 rem ---------------------------------------------------------------------------------------------
 if not defined NODE_DIR set "NODE_DIR="
 if not defined AZ_CLI_DIR set "AZ_CLI_DIR="
@@ -19,17 +19,17 @@ rem Queues to create (space-separated list). Arguments replace it.
 set "QUEUES=queue01 queue02"
 if not "%~1"=="" set "QUEUES=%*"
 set "AZURITE_VERSION=3.38.0"
-if not defined AZURITE_HOME set "AZURITE_HOME=%USERPROFILE%\.azurite"
-if not defined QUEUE_PORT set "QUEUE_PORT=10001"
+set "QUEUE_PORT=10001"
 rem Public development account of Azurite: it only works against the emulator.
 set "ACCOUNT_KEY=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=="
 set "CONNECTION_STRING=DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=%ACCOUNT_KEY%;QueueEndpoint=http://127.0.0.1:!QUEUE_PORT!/devstoreaccount1;"
 
-rem The folder is deleted on every run: refuse anything that is not a dedicated folder.
-set "AZURITE_HOME=!AZURITE_HOME:"=!"
-if "!AZURITE_HOME:~-1!"=="\" set "AZURITE_HOME=!AZURITE_HOME:~0,-1!"
-if "!AZURITE_HOME:~3!"=="" goto :unsafe_home
-if /i "!AZURITE_HOME!"=="!USERPROFILE!" goto :unsafe_home
+rem Installation folder: the only place the script deletes anything (everything in it but bk).
+if not defined USERPROFILE (
+    echo ERROR: USERPROFILE is not set. 1>&2
+    exit /b 1
+)
+set "AZURITE_HOME=%USERPROFILE%\.azurite"
 
 rem --- 1. Locate Node.js and the Azure CLI ----------------------------------------------------
 call :locate NODE_DIR node.exe "Node.js"
@@ -42,28 +42,43 @@ echo Node.js:   !NODE_DIR!
 echo Azure CLI: !AZ_CLI_DIR!
 echo Azurite:   !AZURITE_HOME!
 
-rem --- 2. Stop the Azurite started from AZURITE_HOME, then check that the port is free --------
-rem Only node.exe processes whose command line contains AZURITE_HOME are stopped.
-powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:AZURITE_HOME) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; Write-Output ('Stopped Azurite (PID ' + $_.ProcessId + ')') }"
-for /l %%I in (1,1,10) do (
-    call :listening
-    if errorlevel 1 goto :port_free
-    ping -n 2 127.0.0.1 >nul
+rem --- 2. Stop if Azurite is already running: its files are in use and its data would be lost --
+rem Read-only check: node.exe processes that run code from AZURITE_HOME\node_modules\. Inside
+rem for /f, cmd splits on = and , outside quotes, so the PowerShell command has no nested quotes.
+for /f %%P in ('powershell -NoProfile -Command "$m = ($env:AZURITE_HOME + '\node_modules\').ToLower(); Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -and $_.CommandLine.ToLower().Contains($m) } | ForEach-Object { $_.ProcessId }"') do (
+    echo ERROR: another Azurite instance is running from !AZURITE_HOME! ^(PID %%P^). 1>&2
+    echo        Close its window or press Ctrl+C in it, then run this script again. 1>&2
+    exit /b 1
 )
-echo ERROR: another process listens on port !QUEUE_PORT!. Stop it or set QUEUE_PORT to another port. 1>&2
-exit /b 1
-:port_free
+call :listening
+if not errorlevel 1 (
+    echo ERROR: port !QUEUE_PORT! is already in use, probably by another Azurite instance. 1>&2
+    echo        Stop it, then run this script again. 1>&2
+    exit /b 1
+)
 
 rem --- 3. Keep the previous logs, delete everything else -------------------------------------
 if exist "!AZURITE_HOME!\logs\*" (
+    set "STAMP="
     for /f %%T in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "STAMP=%%T"
+    if not defined STAMP set "STAMP=run-!RANDOM!"
     if not exist "!AZURITE_HOME!\bk" mkdir "!AZURITE_HOME!\bk"
     move "!AZURITE_HOME!\logs" "!AZURITE_HOME!\bk\!STAMP!" >nul
+    if errorlevel 1 (
+        echo ERROR: could not move the previous logs to !AZURITE_HOME!\bk; nothing was deleted. 1>&2
+        exit /b 1
+    )
     echo Previous logs moved to !AZURITE_HOME!\bk\!STAMP!
 )
 if exist "!AZURITE_HOME!\" (
     for /d %%D in ("!AZURITE_HOME!\*") do if /i not "%%~nxD"=="bk" rmdir /s /q "%%~D"
-    del /q /a "!AZURITE_HOME!\*" 2>nul
+    del /q /f /a "!AZURITE_HOME!\*" 2>nul
+    for /f "delims=" %%E in ('dir /b /a "!AZURITE_HOME!" 2^>nul') do if /i not "%%E"=="bk" (
+        echo ERROR: could not delete !AZURITE_HOME!\%%E; is a file in use? 1>&2
+        exit /b 1
+    )
+) else (
+    mkdir "!AZURITE_HOME!"
 )
 
 rem --- 4. Install Azurite ---------------------------------------------------------------------
@@ -116,10 +131,6 @@ echo.
 echo For the Azure CLI and Storage Explorer:
 echo set "AZURE_STORAGE_CONNECTION_STRING=!CONNECTION_STRING!"
 exit /b 0
-
-:unsafe_home
-echo ERROR: AZURITE_HOME=!AZURITE_HOME! must be a dedicated folder: it is deleted on every run. 1>&2
-exit /b 1
 
 rem ---------------------------------------------------------------------------------------------
 rem :locate VAR file "label"
