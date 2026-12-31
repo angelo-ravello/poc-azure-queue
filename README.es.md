@@ -30,8 +30,8 @@ La entrega es at-least-once (al menos una vez) y el worker está diseñado para 
 ## Requisitos
 
 - JDK 21 o superior y Maven 3.9 o superior. El proyecto no tiene Maven wrapper.
-- Node.js 22 o superior, para ejecutar Azurite, el emulador de Azure Storage.
-- Azure CLI, para crear colas y enviar mensajes de prueba.
+- Node.js 22 o superior (se recomienda la última LTS), para ejecutar Azurite, el emulador de Azure Storage. Consulta [Requisitos mínimos](docs/local-azurite.es.md#requisitos-mínimos).
+- Azure CLI (opcional), para crear colas a mano y enviar mensajes de prueba. El script de configuración no la necesita.
 
 Ninguno necesita permisos de administrador: Node.js y Azure CLI tienen paquetes ZIP portables oficiales. Consulta [Herramientas sin permisos de administrador](docs/local-azurite.es.md#herramientas-sin-permisos-de-administrador). Docker Compose es una alternativa para Azurite solo si Docker Desktop ya está instalado.
 
@@ -39,7 +39,7 @@ Ninguno necesita permisos de administrador: Node.js y Azure CLI tienen paquetes 
 
 Guía completa, opciones y solución de problemas: [docs/local-azurite.es.md](docs/local-azurite.es.md). Los comandos de abajo son para cmd; la guía también muestra las versiones para Git Bash y PowerShell.
 
-**1. Instala e inicia Azurite** en `.azurite` dentro de tu carpeta de usuario, fuera del repositorio (bórrala para empezar de cero). `scripts\setup-azurite.cmd`, copiado a cualquier carpeta, hace el paso 1 y crea las colas desde cero en una carpeta `azurite` junto a él (una instalación limpia que borra las colas anteriores), escribe `azurite\start-azurite.cmd` para iniciar el servidor e imprime las variables para la aplicación ([detalles](docs/local-azurite.es.md#atajo-script-de-configuración-cmd)):
+**1. Instala e inicia Azurite** en `.azurite` dentro de tu carpeta de usuario, fuera del repositorio (bórrala para empezar de cero). La forma más simple es `scripts\setup-azurite.cmd`: copiado a cualquier carpeta, hace los pasos 1 y 2 desde cero en una carpeta `azurite` junto a él solo con Node.js (una instalación limpia que borra las colas anteriores), escribe `azurite\start-azurite.cmd` para iniciar el servidor e imprime las variables para la aplicación ([detalles](docs/local-azurite.es.md#opción-1-instalación-simple-script-de-configuración-cmd)). A mano:
 
 ```bat
 npm install --prefix "%USERPROFILE%\.azurite" azurite@3.38.0

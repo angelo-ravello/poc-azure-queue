@@ -4,9 +4,18 @@
 
 [Azurite](https://github.com/Azure/Azurite) es el emulador oficial de Microsoft para Azure Storage. Este proyecto solo necesita su servicio de **colas**, que escucha en el puerto **10001**.
 
-No existe un emulador de Azure Storage Queue en Java que corra dentro del mismo proceso. Azurite se ejecuta como un proceso aparte, instalado con Node.js en tu carpeta de usuario (opción 1) o desde Docker (opción 2). Ambas exponen el mismo endpoint, así que la configuración de la aplicación es idéntica.
+No existe un emulador de Azure Storage Queue en Java que corra dentro del mismo proceso. Azurite se ejecuta como un proceso aparte, instalado por un script de configuración que solo necesita Node.js (opción 1), instalado paso a paso con Node.js en tu carpeta de usuario (opción 2) o desde Docker (opción 3). Todas exponen el mismo endpoint, así que la configuración de la aplicación es idéntica.
 
 Todos los comandos de esta guía se validaron en **cmd** y **Git Bash** en Windows. Donde la sintaxis difiere, se muestran ambas versiones.
+
+## Requisitos mínimos
+
+| Herramienta | Mínimo | Versión usada en esta guía | De dónde sale el mínimo |
+|---|---|---|---|
+| Node.js | 22 | 26.15.1, la última LTS ("Lithium") | Azurite 3.38.0 declara `"node": ">=22.0.0"` en `engines` y es compatible con las versiones LTS de Node.js que siguen con soporte |
+| Azure CLI (opcional) | No hay uno publicado; 2.57.0 para el paquete ZIP | 2.94.1, la última versión estable (la Azure CLI no tiene canal LTS). Los comandos se verificaron con 2.76.0 | El README de Azurite solo menciona Azure CLI 2.x |
+
+Instala la última versión LTS de Node.js; cualquier versión desde la 22 funciona. La opción 1 no necesita nada más. La Azure CLI solo sirve para crear las colas a mano (opción 2) y para enviar y leer mensajes desde la terminal.
 
 ## Herramientas sin permisos de administrador
 
@@ -14,21 +23,21 @@ Cada herramienta de abajo tiene una opción portable o por usuario, por lo que n
 
 | Herramienta | Para qué se necesita | Opción portable / por usuario |
 |---|---|---|
-| Node.js 22 o superior | Ejecutar Azurite (opción 1) | ZIP de nodejs.org, extraído en una carpeta de usuario |
-| Azure CLI | Crear colas, enviar y leer mensajes | Paquete ZIP oficial (preview), extraído en una carpeta de usuario |
+| Node.js 22 o superior (se recomienda la última LTS) | Ejecutar Azurite (opciones 1 y 2) | ZIP de nodejs.org, extraído en una carpeta de usuario |
+| Azure CLI (opcional) | Crear colas a mano (opción 2), enviar y leer mensajes | Paquete ZIP oficial (preview), extraído en una carpeta de usuario |
 | Azure Storage Explorer (opcional) | Explorar las colas con una interfaz gráfica | Instalador oficial en modo **Install for me only** |
-| Docker Desktop | Solo la opción 2 | **Requiere permisos de administrador para instalarse**. Omítelo si no los tienes |
+| Docker Desktop | Solo la opción 3 | **Requiere permisos de administrador para instalarse**. Omítelo si no los tienes |
 
 ### Node.js (ZIP portable)
 
-1. Descarga el ZIP de Windows de 64 bits de Node.js 22 LTS desde <https://nodejs.org/dist/latest-v22.x/> (archivo `node-v22.x.y-win-x64.zip`). Azurite 3.38 requiere Node.js 22 o superior.
-2. Extráelo en una carpeta de usuario, por ejemplo `%USERPROFILE%\tools\node-v22.24.0-win-x64`.
+1. Descarga el ZIP de Windows de 64 bits de la última versión LTS de Node.js desde <https://nodejs.org/dist/latest-v26.x/> (archivo `node-v26.x.y-win-x64.zip`). Azurite 3.38 requiere Node.js 22 o superior.
+2. Extráelo en una carpeta de usuario, por ejemplo `%USERPROFILE%\tools\node-v26.15.1-win-x64`.
 3. Agrega esa carpeta a tu PATH (consulta [Agregar una carpeta al PATH](#agregar-una-carpeta-al-path)).
 4. Abre una terminal nueva y verifica: `node --version` y `npm --version`.
 
 ### Azure CLI (ZIP portable)
 
-1. Descarga el paquete ZIP (disponible desde la versión 2.57.0, solo 64 bits). El patrón de la URL es `https://azcliprod.blob.core.windows.net/zip/azure-cli-<version>-x64.zip`, por ejemplo <https://azcliprod.blob.core.windows.net/zip/azure-cli-2.76.0-x64.zip>.
+1. Descarga el paquete ZIP (disponible desde la versión 2.57.0, solo 64 bits). El patrón de la URL es `https://azcliprod.blob.core.windows.net/zip/azure-cli-<version>-x64.zip`, por ejemplo <https://azcliprod.blob.core.windows.net/zip/azure-cli-2.94.1-x64.zip>.
 2. Extráelo en una carpeta de usuario, por ejemplo `%USERPROFILE%\tools\azure-cli`.
 3. Agrega `%USERPROFILE%\tools\azure-cli\bin` a tu PATH.
 4. Abre una terminal nueva y verifica: `az version`.
@@ -45,12 +54,12 @@ Evita `setx PATH "...;%PATH%"`: copia el PATH del sistema dentro del PATH de tu 
 
 ```bat
 :: cmd
-set PATH=%USERPROFILE%\tools\node-v22.24.0-win-x64;%USERPROFILE%\tools\azure-cli\bin;%PATH%
+set PATH=%USERPROFILE%\tools\node-v26.15.1-win-x64;%USERPROFILE%\tools\azure-cli\bin;%PATH%
 ```
 
 ```shell
 # Git Bash
-export PATH="$HOME/tools/node-v22.24.0-win-x64:$HOME/tools/azure-cli/bin:$PATH"
+export PATH="$HOME/tools/node-v26.15.1-win-x64:$HOME/tools/azure-cli/bin:$PATH"
 ```
 
 ## Cadena de conexión de Azurite
@@ -81,21 +90,9 @@ export AZURE_STORAGE_CONNECTION_STRING='DefaultEndpointsProtocol=http;AccountNam
 $env:AZURE_STORAGE_CONNECTION_STRING = 'DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1;'
 ```
 
-## Opción 1: Node.js, instalado en tu carpeta de usuario (recomendado)
+## Opción 1: Instalación simple (script de configuración, cmd)
 
-Azurite se instala una sola vez por computadora, fuera del repositorio, en `.azurite` dentro de tu carpeta de usuario (`%USERPROFILE%\.azurite` en cmd, `~/.azurite` en Git Bash, `$env:USERPROFILE\.azurite` en PowerShell: es la misma carpeta). Sus datos también quedan ahí. No se instala nada de forma global, no se necesitan permisos de administrador y el repositorio queda libre de `node_modules`; todos los proyectos de la computadora pueden reutilizar la misma instalación. **Si algo sale mal, detén Azurite, borra la carpeta y empieza de nuevo desde el paso 1.**
-
-```
-%USERPROFILE%\.azurite\
-├── node_modules/     Azurite y sus dependencias
-├── data/             Colas y mensajes
-├── package.json      Creado por npm
-└── package-lock.json
-```
-
-### Atajo: script de configuración (cmd)
-
-`scripts\setup-azurite.cmd` instala Azurite en una carpeta `azurite` **junto al propio script**, crea las colas e imprime las variables para Quarkus. Para usarlo:
+`scripts\setup-azurite.cmd` instala Azurite en una carpeta `azurite` **junto al propio script**, crea las colas e imprime las variables para Quarkus. Solo necesita Node.js (consulta [Requisitos mínimos](#requisitos-mínimos)): un pequeño programa de Node.js al final del script crea las colas, así que no se necesita la Azure CLI. Para usarlo:
 
 1. Crea la carpeta donde se instalará Azurite, fuera del repositorio, y copia ahí `setup-azurite.cmd` (o crea el archivo ahí con el mismo contenido).
 2. Ejecútalo desde una consola cmd, para que su salida quede en pantalla (con doble clic la ventana se cierra al terminar, junto con las variables que imprime):
@@ -110,14 +107,14 @@ Azurite se instala una sola vez por computadora, fuera del repositorio, en `.azu
 **Cada ejecución es una instalación limpia: borra las colas y los mensajes de la ejecución anterior.** Qué hace:
 
 1. Revisa la carpeta `azurite` junto al script. Si existe, tiene archivos y no la creó este script (no tiene la marca `.setup-azurite`), termina con un error y no la toca. También rechaza una carpeta del script cuya ruta contiene `!`: npm no puede instalar ahí.
-2. Busca Node.js y la Azure CLI. Usa `NODE_DIR` y `AZ_CLI_DIR` cuando están definidas (las carpetas que contienen `node.exe` y `az.cmd`); si no, busca solo en el PATH **de usuario**, no en el del sistema. Si no encuentra una herramienta, termina con un error.
+2. Busca Node.js. Usa `NODE_DIR` cuando está definida (la carpeta que contiene `node.exe`); si no, busca solo en el PATH **de usuario**, no en el del sistema. Cuando la carpeta encontrada contiene un shim de un gestor de versiones (mise, scoop, volta), usa la carpeta del `node.exe` real. Termina con un error si no encuentra Node.js o si es anterior a la 22, o si el nombre de una cola no es válido (de 3 a 63 letras minúsculas, dígitos y guiones simples, que empiece y termine con una letra o un dígito).
 3. Verifica que no haya un Azurite corriendo desde esa carpeta y que el puerto 10001 esté libre. Si no es así, termina con un error y no cambia nada: cierra la ventana de Azurite (o presiona `Ctrl+C` en ella) y vuelve a ejecutar el script. Nunca detiene un proceso que no inició.
 4. Mueve los logs anteriores a `azurite\bk\<fecha-hora>\` y borra todo lo demás de `azurite\`, y solo ahí.
 5. Instala Azurite 3.38.0 de nuevo (unos 30 segundos) y escribe `azurite\start-azurite.cmd`.
 6. Inicia Azurite en una ventana minimizada, crea las colas (`queue01` y `queue02` por defecto), espera unos 10 segundos para que Azurite las guarde en disco y detiene esa instancia.
-7. Imprime los comandos `set` de `QUEUE01_NAME`, `QUEUE01_CONNECTION_STRING` y los demás, listos para pegar en la terminal donde inicias la aplicación, además de `AZURE_STORAGE_CONNECTION_STRING` para la Azure CLI.
+7. Imprime los comandos `set` de `QUEUE01_NAME`, `QUEUE01_CONNECTION_STRING` y los demás, listos para pegar en la terminal donde inicias la aplicación, además de `AZURE_STORAGE_CONNECTION_STRING` para los clientes opcionales (Azure CLI, Storage Explorer).
 
-`start-azurite.cmd` ejecuta el servicio de colas de su propia carpeta en la consola donde lo abres, con su log de depuración en `azurite\logs\azurite-debug.log`. Se mantiene abierto hasta que presionas `Ctrl+C` o cierras la ventana, y Azurite se detiene con él. No inicia si el puerto 10001 ya está en uso. Puedes mover la carpeta: el script de inicio encuentra sus archivos a partir de su propia ubicación.
+`start-azurite.cmd` ejecuta el servicio de colas de su propia carpeta en la consola donde lo abres, con su log de depuración en `azurite\logs\azurite-debug.log`. Se mantiene abierto hasta que presionas `Ctrl+C` o cierras la ventana, y Azurite se detiene con él. No inicia si el puerto 10001 ya está en uso. Puedes mover la carpeta: el script de inicio encuentra sus archivos a partir de su propia ubicación. Usa el Node.js que encontró la instalación y, si esa carpeta ya no existe (un gestor de versiones eliminó esa versión), el `node` del PATH.
 
 ```
 <carpeta del script>\azurite\
@@ -127,20 +124,31 @@ Azurite se instala una sola vez por computadora, fuera del repositorio, en `.azu
 ├── logs\azurite-debug.log                  Log de la ejecución actual
 ├── data\                                   Colas y mensajes
 ├── node_modules\                           Azurite
-├── npm-cache\                              Caché de npm de esta instalación
-└── az-config\                              Configuración de la Azure CLI de esta instalación
+└── npm-cache\                              Caché de npm de esta instalación
 ```
 
-El script no escribe nada fuera de `azurite\`: apunta la caché de npm (`npm_config_cache`) y la configuración de la Azure CLI (`AZURE_CONFIG_DIR`) hacia ella, en lugar de `%LOCALAPPDATA%\npm-cache` y `%USERPROFILE%\.azure`, y desactiva la telemetría de Azurite y de la Azure CLI. Del perfil de usuario solo lee: el PATH de usuario desde el registro (`HKCU\Environment`) y, a través de npm, `%USERPROFILE%\.npmrc` si existe (donde suele estar el proxy o el registro corporativo).
+El script no escribe nada fuera de `azurite\`: apunta la caché de npm (`npm_config_cache`) hacia ella, en lugar de `%LOCALAPPDATA%\npm-cache`, y desactiva la telemetría de Azurite. Del perfil de usuario solo lee: el PATH de usuario desde el registro (`HKCU\Environment`), el propio Node.js cuando está ahí (un ZIP en una carpeta de usuario o un gestor de versiones como mise) y, a través de npm, `%USERPROFILE%\.npmrc` si existe (donde suele estar el proxy o el registro corporativo).
 
-Pasa otros nombres de colas como argumentos, y las carpetas de las herramientas como variables cuando no están en el PATH de usuario (sin espacio antes de `&&`):
+Pasa otros nombres de colas como argumentos, y la carpeta de Node.js como variable cuando no está en el PATH de usuario (sin espacio antes de `&&`):
 
 ```bat
 "%USERPROFILE%\tools\azurite-setup\setup-azurite.cmd" queue01 queue02 queue03
-set "AZ_CLI_DIR=C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin"&& "%USERPROFILE%\tools\azurite-setup\setup-azurite.cmd"
+set "NODE_DIR=%USERPROFILE%\tools\node-v26.15.1-win-x64"&& "%USERPROFILE%\tools\azurite-setup\setup-azurite.cmd"
 ```
 
-El MSI de la Azure CLI se instala en `Program Files` y se agrega al PATH **del sistema**, así que el script no la encuentra ahí: define `AZ_CLI_DIR` o usa el ZIP de la Azure CLI en una carpeta de usuario. Si ejecutas el script desde `scripts\` en el repositorio, git ignora `scripts\azurite\`.
+Si ejecutas el script desde `scripts\` en el repositorio, git ignora `scripts\azurite\`.
+
+## Opción 2: Node.js paso a paso, instalado en tu carpeta de usuario
+
+Azurite se instala una sola vez por computadora, fuera del repositorio, en `.azurite` dentro de tu carpeta de usuario (`%USERPROFILE%\.azurite` en cmd, `~/.azurite` en Git Bash, `$env:USERPROFILE\.azurite` en PowerShell: es la misma carpeta). Sus datos también quedan ahí. No se instala nada de forma global, no se necesitan permisos de administrador y el repositorio queda libre de `node_modules`; todos los proyectos de la computadora pueden reutilizar la misma instalación. **Si algo sale mal, detén Azurite, borra la carpeta y empieza de nuevo desde el paso 1.**
+
+```
+%USERPROFILE%\.azurite\
+├── node_modules/     Azurite y sus dependencias
+├── data/             Colas y mensajes
+├── package.json      Creado por npm
+└── package-lock.json
+```
 
 ### 1. Instalar Azurite en tu carpeta de usuario
 
@@ -213,7 +221,7 @@ Después de borrar todo, repite los pasos 1 a 3. Después de borrar solo los dat
 
 Una versión anterior de esta guía instalaba Azurite dentro del repositorio, en `.azurite`. Esa carpeta sigue ignorada por git; cuando Azurite ya corra desde tu carpeta de usuario, detenlo y borra la carpeta vieja desde la raíz del repositorio (`rmdir /s /q .azurite` en cmd, `rm -rf .azurite` en Git Bash).
 
-## Opción 2: Docker Compose
+## Opción 3: Docker Compose
 
 Solo si Docker Desktop (u otro motor de Docker con Compose v2) ya está instalado y en ejecución. Instalar Docker Desktop en Windows requiere permisos de administrador.
 
@@ -245,7 +253,7 @@ docker compose down -v     # detener y borrar todos los datos (empezar de cero)
 
 ## Configurar la aplicación
 
-Ambas opciones exponen el endpoint de la cola en `http://127.0.0.1:10001/devstoreaccount1`. El perfil `local` (`src/main/resources/application-local.yml`) ya está configurado para eso:
+Todas las opciones exponen el endpoint de la cola en `http://127.0.0.1:10001/devstoreaccount1`. El perfil `local` (`src/main/resources/application-local.yml`) ya está configurado para eso:
 
 | Propiedad | Valor |
 |---|---|

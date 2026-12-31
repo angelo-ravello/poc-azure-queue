@@ -4,9 +4,18 @@
 
 [Azurite](https://github.com/Azure/Azurite) is Microsoft's official emulator for Azure Storage. This project only needs its **queue** service, which listens on port **10001**.
 
-There is no in-process Java emulator for Azure Storage Queue. Azurite runs as a separate process, installed with Node.js in your user folder (option 1) or from Docker (option 2). Both expose the same endpoint, so the application configuration is identical.
+There is no in-process Java emulator for Azure Storage Queue. Azurite runs as a separate process, installed by a setup script that only needs Node.js (option 1), installed step by step with Node.js in your user folder (option 2) or from Docker (option 3). All of them expose the same endpoint, so the application configuration is identical.
 
 All commands in this guide were validated in **cmd** and **Git Bash** on Windows. Where the syntax differs, both versions are shown.
+
+## Minimum requirements
+
+| Tool | Minimum | Version used in this guide | Where the minimum comes from |
+|---|---|---|---|
+| Node.js | 22 | 26.15.1, the latest LTS ("Lithium") | Azurite 3.38.0 declares `"node": ">=22.0.0"` in `engines` and supports the Node.js LTS versions still in support |
+| Azure CLI (optional) | None published; 2.57.0 for the ZIP package | 2.94.1, the latest stable release (the Azure CLI has no LTS channel). The commands were verified with 2.76.0 | The Azurite README only mentions Azure CLI 2.x |
+
+Install the latest LTS release of Node.js; any release from 22 on works. Option 1 needs nothing else. The Azure CLI is only for creating queues by hand (option 2) and for sending and reading messages from the terminal.
 
 ## Tools without admin rights
 
@@ -14,21 +23,21 @@ Every tool below has a portable or per-user option, so none of them needs admini
 
 | Tool | Needed for | Portable / per-user option |
 |---|---|---|
-| Node.js 22 or later | Running Azurite (option 1) | ZIP from nodejs.org, extracted to a user folder |
-| Azure CLI | Creating queues, sending and reading messages | Official ZIP package (preview), extracted to a user folder |
+| Node.js 22 or later (latest LTS recommended) | Running Azurite (options 1 and 2) | ZIP from nodejs.org, extracted to a user folder |
+| Azure CLI (optional) | Creating queues by hand (option 2), sending and reading messages | Official ZIP package (preview), extracted to a user folder |
 | Azure Storage Explorer (optional) | Browsing queues with a GUI | Official installer in **Install for me only** mode |
-| Docker Desktop | Option 2 only | **Requires admin rights to install**. Skip it if you do not have them |
+| Docker Desktop | Option 3 only | **Requires admin rights to install**. Skip it if you do not have them |
 
 ### Node.js (portable ZIP)
 
-1. Download the Windows 64-bit ZIP of Node.js 22 LTS from <https://nodejs.org/dist/latest-v22.x/> (file `node-v22.x.y-win-x64.zip`). Azurite 3.38 requires Node.js 22 or later.
-2. Extract it to a user folder, for example `%USERPROFILE%\tools\node-v22.24.0-win-x64`.
+1. Download the Windows 64-bit ZIP of the latest Node.js LTS from <https://nodejs.org/dist/latest-v26.x/> (file `node-v26.x.y-win-x64.zip`). Azurite 3.38 requires Node.js 22 or later.
+2. Extract it to a user folder, for example `%USERPROFILE%\tools\node-v26.15.1-win-x64`.
 3. Add that folder to your PATH (see [Adding a folder to PATH](#adding-a-folder-to-path)).
 4. Open a new terminal and check: `node --version` and `npm --version`.
 
 ### Azure CLI (portable ZIP)
 
-1. Download the ZIP package (available since version 2.57.0, 64-bit only). The URL pattern is `https://azcliprod.blob.core.windows.net/zip/azure-cli-<version>-x64.zip`, for example <https://azcliprod.blob.core.windows.net/zip/azure-cli-2.76.0-x64.zip>.
+1. Download the ZIP package (available since version 2.57.0, 64-bit only). The URL pattern is `https://azcliprod.blob.core.windows.net/zip/azure-cli-<version>-x64.zip`, for example <https://azcliprod.blob.core.windows.net/zip/azure-cli-2.94.1-x64.zip>.
 2. Extract it to a user folder, for example `%USERPROFILE%\tools\azure-cli`.
 3. Add `%USERPROFILE%\tools\azure-cli\bin` to your PATH.
 4. Open a new terminal and check: `az version`.
@@ -45,12 +54,12 @@ Avoid `setx PATH "...;%PATH%"`: it copies the system PATH into your user PATH an
 
 ```bat
 :: cmd
-set PATH=%USERPROFILE%\tools\node-v22.24.0-win-x64;%USERPROFILE%\tools\azure-cli\bin;%PATH%
+set PATH=%USERPROFILE%\tools\node-v26.15.1-win-x64;%USERPROFILE%\tools\azure-cli\bin;%PATH%
 ```
 
 ```shell
 # Git Bash
-export PATH="$HOME/tools/node-v22.24.0-win-x64:$HOME/tools/azure-cli/bin:$PATH"
+export PATH="$HOME/tools/node-v26.15.1-win-x64:$HOME/tools/azure-cli/bin:$PATH"
 ```
 
 ## Azurite connection string
@@ -81,21 +90,9 @@ export AZURE_STORAGE_CONNECTION_STRING='DefaultEndpointsProtocol=http;AccountNam
 $env:AZURE_STORAGE_CONNECTION_STRING = 'DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1;'
 ```
 
-## Option 1: Node.js, installed in your user folder (recommended)
+## Option 1: Simple installation (setup script, cmd)
 
-Azurite is installed once per computer, outside the repository, in `.azurite` under your user folder (`%USERPROFILE%\.azurite` in cmd, `~/.azurite` in Git Bash, `$env:USERPROFILE\.azurite` in PowerShell: the same folder). Its data lives there too. Nothing is installed globally, nothing needs admin rights, and the repository stays free of `node_modules`; every project on the computer can reuse the same installation. **If anything goes wrong, stop Azurite, delete the folder and start again from step 1.**
-
-```
-%USERPROFILE%\.azurite\
-├── node_modules/     Azurite and its dependencies
-├── data/             Queues and messages
-├── package.json      Created by npm
-└── package-lock.json
-```
-
-### Shortcut: setup script (cmd)
-
-`scripts\setup-azurite.cmd` installs Azurite in an `azurite` folder **next to the script itself**, creates the queues and prints the variables for Quarkus. To use it:
+`scripts\setup-azurite.cmd` installs Azurite in an `azurite` folder **next to the script itself**, creates the queues and prints the variables for Quarkus. It only needs Node.js (see [Minimum requirements](#minimum-requirements)): a small Node.js program at the end of the script creates the queues, so the Azure CLI is not needed. To use it:
 
 1. Create the folder where Azurite will be installed, outside the repository, and copy `setup-azurite.cmd` into it (or create the file there with the same content).
 2. Run it from a cmd console, so its output stays on screen (a double-click closes the window at the end, together with the variables it prints):
@@ -110,14 +107,14 @@ Azurite is installed once per computer, outside the repository, in `.azurite` un
 **Every run is a clean install: it deletes the queues and messages of the previous run.** What it does:
 
 1. Checks the `azurite` folder next to the script. If it exists, holds files and was not created by this script (it has no `.setup-azurite` marker), it stops with an error and leaves it untouched. A script folder whose path contains `!` is refused too: npm cannot install there.
-2. Finds Node.js and the Azure CLI. It uses `NODE_DIR` and `AZ_CLI_DIR` when they are set (the folders that hold `node.exe` and `az.cmd`); otherwise it searches only the **user** PATH, not the system one. If a tool is not found, it stops with an error.
+2. Finds Node.js. It uses `NODE_DIR` when it is set (the folder that holds `node.exe`); otherwise it searches only the **user** PATH, not the system one. When the folder found holds a version manager shim (mise, scoop, volta), it uses the folder of the real `node.exe`. It stops with an error if Node.js is not found or is older than 22, or if a queue name is invalid (3 to 63 lowercase letters, digits and single dashes, starting and ending with a letter or a digit).
 3. Checks that no Azurite is running from that folder and that port 10001 is free. Otherwise it stops with an error and changes nothing: close the Azurite window (or press `Ctrl+C` in it) and run the script again. It never stops a process it did not start.
 4. Moves the previous logs to `azurite\bk\<date-time>\` and deletes everything else in `azurite\`, and only there.
 5. Installs Azurite 3.38.0 again (about 30 seconds) and writes `azurite\start-azurite.cmd`.
 6. Starts Azurite in a minimized window, creates the queues (`queue01` and `queue02` by default), waits about 10 seconds so Azurite saves them to disk, and stops that instance.
-7. Prints the `set` commands for `QUEUE01_NAME`, `QUEUE01_CONNECTION_STRING` and the rest, ready to paste into the terminal that starts the application, plus `AZURE_STORAGE_CONNECTION_STRING` for the Azure CLI.
+7. Prints the `set` commands for `QUEUE01_NAME`, `QUEUE01_CONNECTION_STRING` and the rest, ready to paste into the terminal that starts the application, plus `AZURE_STORAGE_CONNECTION_STRING` for the optional clients (Azure CLI, Storage Explorer).
 
-`start-azurite.cmd` runs the queue service of its own folder in the console where you open it, with its debug log in `azurite\logs\azurite-debug.log`. It stays open until you press `Ctrl+C` or close the window, and Azurite stops with it. It refuses to start if port 10001 is already in use. The folder can be moved: the start script finds its files from its own location.
+`start-azurite.cmd` runs the queue service of its own folder in the console where you open it, with its debug log in `azurite\logs\azurite-debug.log`. It stays open until you press `Ctrl+C` or close the window, and Azurite stops with it. It refuses to start if port 10001 is already in use. The folder can be moved: the start script finds its files from its own location. It uses the Node.js that the setup found and, if that folder no longer exists (a version manager removed that version), the `node` in the PATH.
 
 ```
 <script folder>\azurite\
@@ -127,20 +124,31 @@ Azurite is installed once per computer, outside the repository, in `.azurite` un
 ├── logs\azurite-debug.log                  Log of the current run
 ├── data\                                   Queues and messages
 ├── node_modules\                           Azurite
-├── npm-cache\                              npm cache of this install
-└── az-config\                              Azure CLI settings of this install
+└── npm-cache\                              npm cache of this install
 ```
 
-The script writes nothing outside `azurite\`: it points the npm cache (`npm_config_cache`) and the Azure CLI settings (`AZURE_CONFIG_DIR`) into it, instead of `%LOCALAPPDATA%\npm-cache` and `%USERPROFILE%\.azure`, and turns off the Azurite and Azure CLI telemetry. It only reads from the user profile: the user PATH from the registry (`HKCU\Environment`) and, through npm, `%USERPROFILE%\.npmrc` if it exists (where a corporate proxy or registry is usually set).
+The script writes nothing outside `azurite\`: it points the npm cache (`npm_config_cache`) into it, instead of `%LOCALAPPDATA%\npm-cache`, and turns off the Azurite telemetry. It only reads from the user profile: the user PATH from the registry (`HKCU\Environment`), Node.js itself when it lives there (a ZIP in a user folder, or a version manager such as mise), and, through npm, `%USERPROFILE%\.npmrc` if it exists (where a corporate proxy or registry is usually set).
 
-Pass other queue names as arguments, and the tool folders as variables when they are not in the user PATH (no space before `&&`):
+Pass other queue names as arguments, and the Node.js folder as a variable when it is not in the user PATH (no space before `&&`):
 
 ```bat
 "%USERPROFILE%\tools\azurite-setup\setup-azurite.cmd" queue01 queue02 queue03
-set "AZ_CLI_DIR=C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin"&& "%USERPROFILE%\tools\azurite-setup\setup-azurite.cmd"
+set "NODE_DIR=%USERPROFILE%\tools\node-v26.15.1-win-x64"&& "%USERPROFILE%\tools\azurite-setup\setup-azurite.cmd"
 ```
 
-The Azure CLI MSI installs into `Program Files` and adds itself to the **system** PATH, so the script does not find it there: set `AZ_CLI_DIR`, or use the Azure CLI ZIP in a user folder. If you run the script from `scripts\` in the repository, `scripts\azurite\` is git-ignored.
+If you run the script from `scripts\` in the repository, `scripts\azurite\` is git-ignored.
+
+## Option 2: Node.js step by step, installed in your user folder
+
+Azurite is installed once per computer, outside the repository, in `.azurite` under your user folder (`%USERPROFILE%\.azurite` in cmd, `~/.azurite` in Git Bash, `$env:USERPROFILE\.azurite` in PowerShell: the same folder). Its data lives there too. Nothing is installed globally, nothing needs admin rights, and the repository stays free of `node_modules`; every project on the computer can reuse the same installation. **If anything goes wrong, stop Azurite, delete the folder and start again from step 1.**
+
+```
+%USERPROFILE%\.azurite\
+├── node_modules/     Azurite and its dependencies
+├── data/             Queues and messages
+├── package.json      Created by npm
+└── package-lock.json
+```
 
 ### 1. Install Azurite into your user folder
 
@@ -213,7 +221,7 @@ After deleting everything, repeat steps 1 to 3. After deleting only the data, re
 
 An older version of this guide installed Azurite inside the repository, in `.azurite`. That folder is still git-ignored; once Azurite runs from your user folder, stop it and delete the old one from the repository root (`rmdir /s /q .azurite` in cmd, `rm -rf .azurite` in Git Bash).
 
-## Option 2: Docker Compose
+## Option 3: Docker Compose
 
 Only if Docker Desktop (or another Docker engine with Compose v2) is already installed and running. Installing Docker Desktop on Windows requires admin rights.
 
@@ -245,7 +253,7 @@ docker compose down -v     # stop and delete all data (start from scratch)
 
 ## Configure the application
 
-Both options expose the queue endpoint at `http://127.0.0.1:10001/devstoreaccount1`. The `local` profile (`src/main/resources/application-local.yml`) is already configured for it:
+All options expose the queue endpoint at `http://127.0.0.1:10001/devstoreaccount1`. The `local` profile (`src/main/resources/application-local.yml`) is already configured for it:
 
 | Property | Value |
 |---|---|

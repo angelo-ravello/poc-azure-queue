@@ -30,8 +30,8 @@ Delivery is at-least-once and the worker is designed to run as several replicas 
 ## Requirements
 
 - JDK 21 or later and Maven 3.9 or later. The project has no Maven wrapper.
-- Node.js 22 or later, to run Azurite, the Azure Storage emulator.
-- Azure CLI, to create queues and send test messages.
+- Node.js 22 or later (the latest LTS is recommended), to run Azurite, the Azure Storage emulator. See [Minimum requirements](docs/local-azurite.md#minimum-requirements).
+- Azure CLI (optional), to create queues by hand and send test messages. The setup script does not need it.
 
 None of them needs admin rights: Node.js and the Azure CLI have official portable ZIP packages. See [Tools without admin rights](docs/local-azurite.md#tools-without-admin-rights). Docker Compose is an alternative for Azurite only if Docker Desktop is already installed.
 
@@ -39,7 +39,7 @@ None of them needs admin rights: Node.js and the Azure CLI have official portabl
 
 Full guide, options and troubleshooting: [docs/local-azurite.md](docs/local-azurite.md). The commands below are for cmd; the guide also shows the Git Bash and PowerShell versions.
 
-**1. Install and start Azurite** in `.azurite` under your user folder, outside the repository (delete it to start from scratch). `scripts\setup-azurite.cmd`, copied to any folder, does step 1 and creates the queues from scratch in an `azurite` folder next to it (a clean install that deletes previous queues), writes `azurite\start-azurite.cmd` to start the server and prints the variables for the application ([details](docs/local-azurite.md#shortcut-setup-script-cmd)):
+**1. Install and start Azurite** in `.azurite` under your user folder, outside the repository (delete it to start from scratch). The simplest way is `scripts\setup-azurite.cmd`: copied to any folder, it does steps 1 and 2 from scratch in an `azurite` folder next to it with Node.js only (a clean install that deletes previous queues), writes `azurite\start-azurite.cmd` to start the server and prints the variables for the application ([details](docs/local-azurite.md#option-1-simple-installation-setup-script-cmd)). By hand:
 
 ```bat
 npm install --prefix "%USERPROFILE%\.azurite" azurite@3.38.0
