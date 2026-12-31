@@ -104,17 +104,17 @@ scripts\setup-azurite.cmd
 **Cada ejecución es una instalación limpia: borra las colas y los mensajes de la ejecución anterior.** Qué hace:
 
 1. Busca Node.js y la Azure CLI. Usa `NODE_DIR` y `AZ_CLI_DIR` cuando están definidas (las carpetas que contienen `node.exe` y `az.cmd`); si no, busca solo en el PATH **de usuario**, no en el del sistema. Si no encuentra una herramienta, termina con un error.
-2. Detiene el Azurite que corre desde `%USERPROFILE%\.azurite` (solo los procesos `node.exe` cuya línea de comandos contiene esa carpeta). Si otro programa sigue escuchando en el puerto 10001, termina con un error y no borra nada.
-3. Mueve los logs anteriores a `%USERPROFILE%\.azurite\bk\<fecha-hora>\` y borra todo lo demás de la carpeta: la instalación, `data` y `logs`.
+2. Verifica que no haya un Azurite corriendo desde `%USERPROFILE%\.azurite` y que el puerto 10001 esté libre. Si no es así, termina con un error y no cambia nada: cierra la ventana de Azurite (o presiona `Ctrl+C` en ella) y vuelve a ejecutar el script. El script nunca detiene procesos por su cuenta.
+3. Mueve los logs anteriores a `%USERPROFILE%\.azurite\bk\<fecha-hora>\` y borra todo lo demás de esa carpeta, y solo ahí: la instalación, `data` y `logs`.
 4. Instala Azurite 3.38.0 de nuevo (unos 30 segundos) e inicia el servicio de colas en una ventana nueva, con su log de depuración en `%USERPROFILE%\.azurite\logs\azurite-debug.log`. Cierra esa ventana, o presiona `Ctrl+C` en ella, para detener Azurite.
 5. Crea las colas, `queue01` y `queue02` por defecto.
 6. Imprime los comandos `set` de `QUEUE01_NAME`, `QUEUE01_CONNECTION_STRING` y los demás, listos para pegar en la terminal donde inicias la aplicación, además de `AZURE_STORAGE_CONNECTION_STRING` para la Azure CLI.
 
 ```
 %USERPROFILE%\.azurite\
-├── bk\20261231-154538\azurite-debug.log   Logs of earlier runs (kept; delete them by hand)
-├── logs\azurite-debug.log                  Log of the current run
-├── data\                                   Queues and messages of the current run
+├── bk\20261231-154538\azurite-debug.log   Logs de ejecuciones anteriores (se conservan; bórralos a mano)
+├── logs\azurite-debug.log                  Log de la ejecución actual
+├── data\                                   Colas y mensajes de la ejecución actual
 └── node_modules\                           Azurite
 ```
 
@@ -125,7 +125,7 @@ scripts\setup-azurite.cmd queue01 queue02 queue03
 set "AZ_CLI_DIR=C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin"&& scripts\setup-azurite.cmd
 ```
 
-El MSI de la Azure CLI se instala en `Program Files` y se agrega al PATH **del sistema**, así que el script no la encuentra ahí: define `AZ_CLI_DIR` o usa el ZIP de la Azure CLI en una carpeta de usuario. `AZURITE_HOME` y `QUEUE_PORT` se pueden definir de la misma forma. `AZURITE_HOME` debe ser una carpeta usada solo para Azurite, porque el script la vacía; rechaza la raíz de un disco o la propia carpeta de usuario.
+El MSI de la Azure CLI se instala en `Program Files` y se agrega al PATH **del sistema**, así que el script no la encuentra ahí: define `AZ_CLI_DIR` o usa el ZIP de la Azure CLI en una carpeta de usuario.
 
 ### 1. Instalar Azurite en tu carpeta de usuario
 

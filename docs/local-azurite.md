@@ -104,8 +104,8 @@ scripts\setup-azurite.cmd
 **Every run is a clean install: it deletes the queues and messages of the previous run.** What it does:
 
 1. Finds Node.js and the Azure CLI. It uses `NODE_DIR` and `AZ_CLI_DIR` when they are set (the folders that hold `node.exe` and `az.cmd`); otherwise it searches only the **user** PATH, not the system one. If a tool is not found, it stops with an error.
-2. Stops the Azurite that runs from `%USERPROFILE%\.azurite` (only `node.exe` processes whose command line contains that folder). If another program still listens on port 10001, it stops with an error and deletes nothing.
-3. Moves the previous logs to `%USERPROFILE%\.azurite\bk\<date-time>\` and deletes everything else in the folder: installation, `data` and `logs`.
+2. Checks that no Azurite is running from `%USERPROFILE%\.azurite` and that port 10001 is free. Otherwise it stops with an error and changes nothing: close the Azurite window (or press `Ctrl+C` in it) and run the script again. The script never stops processes itself.
+3. Moves the previous logs to `%USERPROFILE%\.azurite\bk\<date-time>\` and deletes everything else in that folder, and only there: installation, `data` and `logs`.
 4. Installs Azurite 3.38.0 again (about 30 seconds) and starts the queue service in a new window, with its debug log in `%USERPROFILE%\.azurite\logs\azurite-debug.log`. Close that window, or press `Ctrl+C` in it, to stop Azurite.
 5. Creates the queues, `queue01` and `queue02` by default.
 6. Prints the `set` commands for `QUEUE01_NAME`, `QUEUE01_CONNECTION_STRING` and the rest, ready to paste into the terminal that starts the application, plus `AZURE_STORAGE_CONNECTION_STRING` for the Azure CLI.
@@ -125,7 +125,7 @@ scripts\setup-azurite.cmd queue01 queue02 queue03
 set "AZ_CLI_DIR=C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin"&& scripts\setup-azurite.cmd
 ```
 
-The Azure CLI MSI installs into `Program Files` and adds itself to the **system** PATH, so the script does not find it there: set `AZ_CLI_DIR`, or use the Azure CLI ZIP in a user folder. `AZURITE_HOME` and `QUEUE_PORT` can be set the same way. `AZURITE_HOME` must be a folder used only for Azurite, since the script empties it; it refuses a drive root or the user folder itself.
+The Azure CLI MSI installs into `Program Files` and adds itself to the **system** PATH, so the script does not find it there: set `AZ_CLI_DIR`, or use the Azure CLI ZIP in a user folder.
 
 ### 1. Install Azurite into your user folder
 
